@@ -579,12 +579,14 @@ export class GameScene extends Phaser.Scene {
     for (let i = 0; i < count; i++) {
       const b = this.bullets.get(mx, my) as Img | null;
       if (!b) break;
-      const offset = Phaser.Math.DegToRad((i - (count - 1) / 2) * U.multishotAngleDeg);
+      const fromCenter = i - (count - 1) / 2;
+      const offset = Phaser.Math.DegToRad(fromCenter * U.multishotAngleDeg);
       b.enableBody(true, mx, my, true, true);
       b.setCircle(W.bulletRadius);
       b.setDepth(4);
       b.setData({
         dieAt: time + W.bulletLifetimeMs,
+        damage: this.stats.bulletDamage * (fromCenter === 0 ? 1 : U.multishotSideDamage),
         bounces: this.stats.bounces,
         pierces: this.stats.pierces,
         hit: new Set<Img>(), // para no dañar dos veces al enemigo que está atravesando
@@ -648,7 +650,7 @@ export class GameScene extends Phaser.Scene {
   private onBulletEnemy(b: Img, e: Img): void {
     const v = (b.body as Phaser.Physics.Arcade.Body).velocity.clone().normalize();
     if (!this.registerHit(b, e)) return;
-    if (this.damageEnemy(e, this.stats.bulletDamage, v)) this.hitStop(F.hitStopMs);
+    if (this.damageEnemy(e, b.getData('damage') as number, v)) this.hitStop(F.hitStopMs);
   }
 
   private onBulletBoss(b: Img, boss: Boss): void {
@@ -656,7 +658,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.registerHit(b, boss.sprite)) return;
     this.burst(this.sparks, F.hitParticles, x, y);
     playSfx('hit');
-    boss.takeDamage(this.stats.bulletDamage);
+    boss.takeDamage(b.getData('damage') as number);
   }
 
   /** Gasta la bala o una perforación. Devuelve false si este impacto no cuenta. */

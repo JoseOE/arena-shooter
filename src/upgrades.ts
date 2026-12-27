@@ -48,7 +48,7 @@ export const UPGRADES: readonly Upgrade[] = [
   {
     id: 'multishot',
     name: 'Disparo triple',
-    description: `+${U.multishotBullets} balas en abanico por disparo`,
+    description: `+${U.multishotBullets} balas laterales por disparo, con ${percent(U.multishotSideDamage)}% menos daño`,
     color: C.bullet,
     apply: (s) => (s.bulletsPerShot += U.multishotBullets),
   },

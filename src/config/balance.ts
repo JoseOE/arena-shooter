@@ -60,6 +60,7 @@ export const BALANCE = {
     },
     multishotBullets: 2,
     multishotAngleDeg: 9, // separación entre balas del abanico
+    multishotSideDamage: 0.5, // daño de las balas laterales respecto a la central
     bounces: 1,
     pierces: 1,
     fireRateMultiplier: 0.8,

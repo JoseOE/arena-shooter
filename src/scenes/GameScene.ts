@@ -855,12 +855,16 @@ export class GameScene extends Phaser.Scene {
     this.spawnQueue = this.buildWave(this.wave);
     this.showBanner(`OLEADA ${this.wave}`);
 
+    const G = WV.groups;
+    const grouped = this.wave >= G.firstWave;
+    const size = grouped ? G.size + Math.floor((this.wave - G.firstWave) / G.wavesPerExtra) : 1;
     this.time.addEvent({
-      delay: WV.spawnIntervalMs,
-      repeat: this.spawnQueue.length - 1,
+      delay: grouped ? G.intervalMs : WV.spawnIntervalMs,
+      startAt: grouped ? G.intervalMs - WV.spawnIntervalMs : 0, // el primer grupo no se hace esperar
+      repeat: Math.ceil(this.spawnQueue.length / size) - 1,
       callback: () => {
         if (this.dead) return;
-        this.telegraphSpawn(this.spawnQueue.pop()!);
+        for (const kind of this.spawnQueue.splice(-size)) this.telegraphSpawn(kind);
       },
     });
   }
@@ -897,11 +901,11 @@ export class GameScene extends Phaser.Scene {
   /** Reparte los tipos de la oleada en orden aleatorio; el total no cambia, solo la mezcla. */
   private buildWave(wave: number): EnemyKind[] {
     const total = WV.firstWaveCount + WV.countIncreasePerWave * (wave - 1);
-    const specials = (['tank', 'shooter'] as const).flatMap((kind) => {
-      const { firstWave, wavesPerExtra } = WV.specials[kind];
-      const count = wave < firstWave ? 0 : 1 + Math.floor((wave - firstWave) / wavesPerExtra);
-      return Array<EnemyKind>(count).fill(kind);
-    });
+    const countFor = ({ firstWave, wavesPerExtra }: { firstWave: number; wavesPerExtra: number }) =>
+      wave < firstWave ? 0 : 1 + Math.floor((wave - firstWave) / wavesPerExtra);
+    const specials = (['tank', 'shooter'] as const).flatMap((kind) =>
+      Array<EnemyKind>(countFor(WV.specials[kind]) + countFor(WV.extraSpecials)).fill(kind),
+    );
     const fast = Array<EnemyKind>(Math.max(0, total - specials.length)).fill('fast');
     return Phaser.Utils.Array.Shuffle([...specials, ...fast]);
   }

@@ -204,7 +204,9 @@ export const BALANCE = {
   waves: {
     firstWaveCount: 5,
     countIncreasePerWave: 3,
-    spawnIntervalMs: 380, // tiempo entre apariciones dentro de una oleada
+    spawnIntervalMs: 380, // tiempo entre apariciones, de uno en uno, en las primeras oleadas
+    /** Desde firstWave llegan en grupos: `size` a la vez y uno más cada wavesPerExtra oleadas. */
+    groups: { firstWave: 6, size: 5, wavesPerExtra: 2, intervalMs: 1800 },
     upgradeDelayMs: 1300, // de superar la oleada a elegir mejora
     waveClearBonus: 50, // multiplicado por el número de oleada
     /** Enemigos especiales: 1 en firstWave y uno más cada wavesPerExtra oleadas. El resto son rápidos. */
@@ -212,6 +214,8 @@ export const BALANCE = {
       tank: { firstWave: 2, wavesPerExtra: 2 },
       shooter: { firstWave: 3, wavesPerExtra: 2 },
     },
+    /** Refuerzo que se suma a los especiales de cada tipo desde firstWave, con la misma regla. */
+    extraSpecials: { firstWave: 6, wavesPerExtra: 2 },
   },
 
   feel: {

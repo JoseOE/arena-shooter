@@ -1,27 +1,47 @@
 # Arena Shooter
 
-Shooter 2D top-down con Phaser 3 + TypeScript + Vite. Sprites de [Kenney](https://kenney.nl) (CC0) en `public/sprites`.
+Shooter 2D visto desde arriba, en una sola arena. Sobrevive a oleadas cada vez más grandes, elige una mejora al terminar cada una y derrota al jefe que aparece cada 5 oleadas.
+
+**[Jugar en el navegador](https://joseoe.github.io/arena-shooter/)** (con teclado y mouse)
+
+![Una oleada con los tres tipos de enemigos](docs/oleada.png)
+
+| Menú principal | Mejoras entre oleadas | Jefe |
+|---|---|---|
+| ![Menú principal](docs/menu.png) | ![Elección entre tres mejoras](docs/mejoras.png) | ![Pelea contra el jefe](docs/jefe.png) |
+
+## Controles
+
+| Acción | Control |
+|---|---|
+| Moverse | `W` `A` `S` `D` |
+| Apuntar | Mouse |
+| Disparar | Clic izquierdo (mantener para automático) |
+| Dash, si tienes la mejora | `Espacio` |
+| Elegir mejora | Clic, o `1` `2` `3` |
+| Pausa | `Esc` |
+| Moverse por los menús | Mouse, o flechas y `Enter` |
+| Silenciar | `M` |
+| Volumen | `+` y `-`, o el control de la esquina |
+
+## Desarrollo
+
+Hecho con Phaser 3, TypeScript y Vite. Necesita Node 22.12 o posterior.
 
 ```bash
 npm install
-npm run dev     # http://localhost:5173
-npm run build   # typecheck + build de producción
+npm run dev      # http://localhost:5173
+npm run build    # revisa los tipos y genera dist/
+npm run preview  # sirve dist/ para probar la versión de producción
 ```
 
-**Controles:** WASD para moverse · mouse para apuntar · clic izquierdo (mantener) para disparar · ESPACIO para el dash (si tienes la mejora) · clic o 1/2/3 para elegir mejora · Esc para pausar · en los menús, mouse o flechas y Enter · M para silenciar · + y - para el volumen (o el control de la esquina).
+- **Balance:** velocidades, vida, daño, oleadas, efectos y colores están en `src/config/balance.ts`.
+- **Música:** es opcional. Pon tu archivo en `public/audio/musica.mp3` y sonará en loop. Si subes el proyecto, usa música que tengas permiso de distribuir.
 
-**Música:** pon tu archivo en `public/audio/musica.mp3` y sonará en loop. Es opcional: sin él, el juego funciona solo con efectos.
+## Publicación
 
-**Balance:** todos los valores (velocidades, vida, daño, cadencia, oleadas, efectos) están en `src/config/balance.ts`.
+Cada push a `master` compila el juego y lo publica en GitHub Pages con `.github/workflows/deploy.yml`. En el repositorio, **Settings → Pages → Source** debe estar en **GitHub Actions**.
 
-## Estructura
-- `src/main.ts`: configuración de Phaser
-- `src/audio.ts`: efectos generados por código, música, volumen y silencio
-- `src/scenes/GameScene.ts`: arena, jugador, disparos, enemigos, oleadas, HUD y efectos
-- `src/entities/Boss.ts`: jefe de cada 5 oleadas (entrada, ataques, segunda fase y barra de vida)
-- `src/scenes/UpgradeScene.ts`: elección de mejora entre oleadas
-- `src/upgrades.ts`: catálogo de mejoras y estadísticas del jugador
-- `src/scenes/MenuScene.ts`, `PauseScene.ts`, `OptionsScene.ts`: menú principal, pausa y opciones
-- `src/scenes/GameOverScene.ts`: puntaje, oleada, enemigos eliminados y tiempo
-- `src/ui.ts`: estilo y piezas compartidas por todas las pantallas
-- `src/storage.ts`: mejor puntaje y opciones guardadas en el navegador
+## Créditos
+
+Sprites de [Kenney](https://kenney.nl) (CC0). Los efectos visuales y de sonido se generan por código.

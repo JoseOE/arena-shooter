@@ -1,2 +1,5 @@
 node_modules
 dist
+
+# Paquete original de sprites: el juego solo usa los PNG de public/sprites
+kenney_*.zip

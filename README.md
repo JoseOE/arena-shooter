@@ -1,6 +1,6 @@
 # Arena Shooter
 
-Shooter 2D top-down con Phaser 3 + TypeScript + Vite. Solo figuras geométricas.
+Shooter 2D top-down con Phaser 3 + TypeScript + Vite. Sprites de [Kenney](https://kenney.nl) (CC0) en `public/sprites`.
 
 ```bash
 npm install

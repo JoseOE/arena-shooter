@@ -229,7 +229,10 @@ export class Boss {
     if (this.state === 'entering' || this.state === 'dying') return;
 
     const velocity = (this.sprite.body as Phaser.Physics.Arcade.Body).velocity;
-    this.sprite.rotation += this.enraged ? B.spin * 2 : B.spin;
+    // Mira hacia donde embiste o, si no, hacia el jugador.
+    const charging = this.state === 'chargeWindup' || this.state === 'charging';
+    const facing = charging ? this.aim.angle() : Phaser.Math.Angle.BetweenPoints(this.sprite, this.host.player);
+    this.sprite.rotation = Phaser.Math.Angle.RotateTo(this.sprite.rotation, facing, BALANCE.sprites.turnStep);
     const done = time >= this.stateEndsAt;
 
     switch (this.state) {

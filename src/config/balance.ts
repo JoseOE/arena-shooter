@@ -101,7 +101,6 @@ export const BALANCE = {
       contactDamage: 15,
       knockbackFromBullet: 140,
       scoreValue: 10,
-      spin: 0.04, // giro por frame
       attackRange: 120, // distancia al jugador a la que empieza el aviso
       windupMs: 350,
       recoverMs: 400,
@@ -119,7 +118,6 @@ export const BALANCE = {
       contactDamage: 20,
       knockbackFromBullet: 25,
       scoreValue: 40,
-      spin: 0.01,
       attackRange: 75,
       windupMs: 750,
       recoverMs: 700,
@@ -137,7 +135,6 @@ export const BALANCE = {
       contactDamage: 10,
       knockbackFromBullet: 110,
       scoreValue: 25,
-      spin: 0, // siempre mira al jugador
       attackRange: 420,
       windupMs: 600,
       recoverMs: 250,
@@ -172,7 +169,6 @@ export const BALANCE = {
     minWindupScale: 0.55, // ...pero nunca menos que esto
     maxRepeats: 4, // tope de embestidas o anillos seguidos
     speed: 70,
-    spin: 0.012,
     contactDamage: 20,
     scoreValue: 500, // multiplicado por el número de aparición
     restMs: 1300, // descanso entre ataques
@@ -234,6 +230,25 @@ export const BALANCE = {
     deathParticles: 22,
     wallSparkParticles: 4,
     dashTrailMs: 220, // duración de cada silueta de la estela
+  },
+
+  /**
+   * Sprites (public/sprites). Son solo aspecto: las colisiones dependen de los `radius` de cada personaje.
+   * `scale` se aplica al dibujo, no al cuerpo físico.
+   */
+  sprites: {
+    centerX: 16.5, // centro del cuerpo en los PNG; el arma sobresale hacia la derecha
+    turnStep: 0.15, // giro máximo por frame al cambiar de dirección (radianes)
+    floorFile: 'tile_11',
+    floorDarkness: 0.72, // 0-1: oscuro para que destaquen balas y avisos
+    ringAlpha: 0.33, // relleno del aro que marca la colisión
+    player: { file: 'manBlue_machine', scale: 0.85 },
+    enemies: {
+      fast: { file: 'zoimbie1_hold', scale: 0.8 },
+      tank: { file: 'soldier1_hold', scale: 1.3 },
+      shooter: { file: 'hitman1_machine', scale: 0.85 },
+    },
+    boss: { file: 'robot1_hold', scale: 2.35 },
   },
 
   /**
@@ -334,12 +349,12 @@ export const BALANCE = {
     floorGrid: 0x1a1f2b,
     wall: 0x3a4257,
     player: 0x4fd1ff,
-    playerGun: 0xe8f6ff,
     bullet: 0xfff27a,
     enemies: { fast: 0xff4d6d, tank: 0xff9f1c, shooter: 0xb36bff },
     enemyBullet: 0xe6a8ff,
     boss: 0xd8dee9,
     bossEnraged: 0xff3b30,
+    bossEnragedTint: 0xff7a6e,
     bossBar: 0xff9d5c,
     bossAlarm: 0xff3b30,
     attackWarning: 0xffffff,

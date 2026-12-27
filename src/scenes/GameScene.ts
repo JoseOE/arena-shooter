@@ -5,7 +5,7 @@ import { Boss } from '../entities/Boss';
 import { createStats, rollUpgrades, type PlayerStats, type Upgrade, type UpgradeLevels } from '../upgrades';
 import type { UpgradeSceneData } from './UpgradeScene';
 
-const { arena, player: P, weapon: W, upgrades: U, enemy: E, enemyTypes: ET, boss: B, waves: WV, feel: F, colors: C } = BALANCE;
+const { arena, player: P, weapon: W, upgrades: U, enemy: E, enemyTypes: ET, boss: B, waves: WV, feel: F, sprites: SP, colors: C } = BALANCE;
 
 type Img = Phaser.Physics.Arcade.Image;
 
@@ -77,6 +77,13 @@ export class GameScene extends Phaser.Scene {
     super('Game');
   }
 
+  preload(): void {
+    const files = [SP.floorFile, SP.player.file, SP.boss.file, ...ENEMY_KINDS.map((kind) => SP.enemies[kind].file)];
+    for (const file of files) {
+      if (!this.textures.exists(file)) this.load.image(file, `sprites/${file}.png`);
+    }
+  }
+
   create(): void {
     this.stats = createStats();
     this.levels = {};
@@ -131,32 +138,17 @@ export class GameScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- setup
 
-  /** Genera todas las texturas con figuras geométricas (sin assets externos). */
+  /** Compone los personajes a partir de sus sprites y genera balas y efectos por código. */
   private makeTextures(): void {
     if (this.textures.exists('player')) return;
     const g = this.add.graphics();
 
-    // Jugador: círculo + cañón apuntando a la derecha (rotación 0).
-    const ps = 48;
-    g.fillStyle(C.playerGun).fillRect(ps / 2, ps / 2 - 4, W.muzzleOffset, 8);
-    g.fillStyle(C.player).fillCircle(ps / 2, ps / 2, P.radius);
-    g.lineStyle(2, 0xffffff, 0.6).strokeCircle(ps / 2, ps / 2, P.radius - 3);
-    g.generateTexture('player', ps, ps);
-    g.clear();
-
-    // Enemigos: rombo (rápido), hexágono (resistente) y triángulo apuntando a la derecha (tirador).
-    const sides: Record<EnemyKind, number> = { fast: 4, tank: 6, shooter: 3 };
+    this.makeCharacter('player', SP.player, P.radius, C.player);
     for (const kind of ENEMY_KINDS) {
-      const c = ET[kind].radius + 3;
-      const points = Array.from({ length: sides[kind] }, (_, i) => {
-        const a = (i / sides[kind]) * Math.PI * 2;
-        return new Phaser.Geom.Point(c + Math.cos(a) * c, c + Math.sin(a) * c);
-      });
-      g.fillStyle(C.enemies[kind]).fillPoints(points, true);
-      g.fillStyle(0x000000, 0.35).fillCircle(c, c, ET[kind].radius * 0.4);
-      g.generateTexture(`enemy-${kind}`, c * 2, c * 2);
-      g.clear();
+      this.makeCharacter(`enemy-${kind}`, SP.enemies[kind], ET[kind].radius, C.enemies[kind]);
     }
+    this.makeCharacter('boss', SP.boss, B.radius, C.boss);
+    this.makeCharacter('boss-enraged', SP.boss, B.radius, C.bossEnraged, C.bossEnragedTint);
 
     // Bala enemiga: más grande que la del jugador y con centro blanco.
     const er = ET.shooter.bulletRadius;
@@ -164,25 +156,6 @@ export class GameScene extends Phaser.Scene {
     g.fillStyle(0xffffff).fillCircle(er, er, er * 0.45);
     g.generateTexture('enemy-bullet', er * 2, er * 2);
     g.clear();
-
-    // Jefe: estrella de ocho puntas con núcleo; la versión enfurecida invierte los colores.
-    const bossLooks = [
-      ['boss', C.boss, C.bossEnraged],
-      ['boss-enraged', C.bossEnraged, C.bullet],
-    ] as const;
-    for (const [key, color, core] of bossLooks) {
-      const c = B.radius + 8;
-      const points = Array.from({ length: 16 }, (_, i) => {
-        const a = (i / 16) * Math.PI * 2;
-        const r = i % 2 === 0 ? c : c * 0.78;
-        return new Phaser.Geom.Point(c + Math.cos(a) * r, c + Math.sin(a) * r);
-      });
-      g.fillStyle(color).fillPoints(points, true);
-      g.fillStyle(0x000000, 0.45).fillCircle(c, c, B.radius * 0.55);
-      g.fillStyle(core).fillCircle(c, c, B.radius * 0.32);
-      g.generateTexture(key, c * 2, c * 2);
-      g.clear();
-    }
 
     // Bala.
     const bs = W.bulletRadius * 2;
@@ -201,11 +174,55 @@ export class GameScene extends Phaser.Scene {
     g.destroy();
   }
 
+  /**
+   * Textura cuadrada con un aro del tamaño exacto de la colisión y el sprite encima.
+   * El cuerpo del personaje queda en el centro, mirando a la derecha (rotación 0).
+   */
+  private makeCharacter(
+    key: string,
+    { file, scale }: { file: string; scale: number },
+    radius: number,
+    ringColor: number,
+    tint?: number,
+  ): void {
+    const image = this.textures.get(file).getSourceImage() as HTMLImageElement;
+    const w = image.width * scale;
+    const h = image.height * scale;
+    const left = SP.centerX * scale;
+    // Mitad del lado: lo que más sobresale del centro, con margen para el borde del aro.
+    const c = Math.ceil(Math.max(radius, left, w - left, h / 2)) + 2;
+    const texture = this.textures.createCanvas(key, c * 2, c * 2)!;
+    const ctx = texture.getContext();
+    const css = (color: number) => Phaser.Display.Color.IntegerToColor(color).rgba;
+
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, c - left, c - h / 2, w, h);
+    if (tint !== undefined) {
+      // Multiplicar tiñe también lo transparente; volver a recortar con la silueta.
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = css(tint);
+      ctx.fillRect(0, 0, c * 2, c * 2);
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.drawImage(image, c - left, c - h / 2, w, h);
+    }
+
+    // El aro va detrás del sprite.
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.beginPath();
+    ctx.arc(c, c, radius, 0, Math.PI * 2);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = css(ringColor);
+    ctx.stroke();
+    ctx.globalAlpha = SP.ringAlpha;
+    ctx.fillStyle = css(ringColor);
+    ctx.fill();
+    texture.refresh();
+  }
+
   private drawFloor(): void {
-    const g = this.add.graphics().setDepth(-10);
-    g.lineStyle(1, C.floorGrid, 1);
-    for (let x = 0; x <= arena.width; x += 40) g.lineBetween(x, 0, x, arena.height);
-    for (let y = 0; y <= arena.height; y += 40) g.lineBetween(0, y, arena.width, y);
+    const { width, height } = arena;
+    this.add.tileSprite(0, 0, width, height, SP.floorFile).setOrigin(0).setDepth(-10);
+    this.add.rectangle(0, 0, width, height, C.background, SP.floorDarkness).setOrigin(0).setDepth(-10);
   }
 
   private createWalls(): void {
@@ -402,10 +419,13 @@ export class GameScene extends Phaser.Scene {
       const s = stateOf(e);
       const T = ET[s.kind];
       const velocity = (e.body as Phaser.Physics.Arcade.Body).velocity;
+      // Los enemigos miran hacia donde atacan o caminan; el tirador, siempre al jugador.
+      let facing = s.aim.angle();
 
       if (s.phase === 'move') {
         const speed = Math.min(T.baseSpeed + T.speedPerWave * (this.wave - 1), T.maxSpeed);
         const dir = s.kind === 'shooter' ? this.keepDistance(e, s, time) : this.steer(e, T.radius, s.side);
+        facing = dir.angle();
         // Pequeño suavizado para que los empujones de las balas se noten.
         velocity.lerp(dir.scale(speed), E.steerLerp);
         if (this.canAttack(e, s, time)) {
@@ -428,7 +448,7 @@ export class GameScene extends Phaser.Scene {
         }
       }
 
-      if (s.kind !== 'shooter') e.rotation += T.spin;
+      if (s.kind !== 'shooter') e.rotation = Phaser.Math.Angle.RotateTo(e.rotation, facing, SP.turnStep);
       else if (s.phase === 'windup') e.rotation = s.aim.angle();
       else e.rotation = Phaser.Math.Angle.Between(e.x, e.y, this.player.x, this.player.y);
     }

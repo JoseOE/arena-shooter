@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import { BALANCE } from '../config/balance';
+import { Boss } from '../entities/Boss';
 import { createStats, rollUpgrades, type PlayerStats, type Upgrade, type UpgradeLevels } from '../upgrades';
 import type { UpgradeSceneData } from './UpgradeScene';
 
-const { arena, player: P, weapon: W, upgrades: U, enemy: E, enemyTypes: ET, waves: WV, feel: F, colors: C } = BALANCE;
+const { arena, player: P, weapon: W, upgrades: U, enemy: E, enemyTypes: ET, boss: B, waves: WV, feel: F, colors: C } = BALANCE;
 
 type Img = Phaser.Physics.Arcade.Image;
 
@@ -37,6 +38,7 @@ export class GameScene extends Phaser.Scene {
   private bullets!: Phaser.Physics.Arcade.Group;
   private enemies!: Phaser.Physics.Arcade.Group;
   private enemyBullets!: Phaser.Physics.Arcade.Group;
+  private boss?: Boss;
   private keys!: Record<'up' | 'down' | 'left' | 'right' | 'dash', Phaser.Input.Keyboard.Key>;
 
   private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -82,6 +84,7 @@ export class GameScene extends Phaser.Scene {
     this.health = this.stats.maxHealth;
     this.score = 0;
     this.wave = 0;
+    this.boss = undefined;
     this.spawnQueue = [];
     this.pendingSpawns = 0;
     this.lastShotAt = 0;
@@ -116,6 +119,11 @@ export class GameScene extends Phaser.Scene {
     this.updatePlayer(time, dt);
     this.updateEnemies(time);
     if (this.dead) return;
+    this.boss?.update(time);
+    if (this.dead) {
+      this.warnings.clear();
+      return;
+    }
     this.updateBullets(time);
     this.checkWaveCleared();
   }
@@ -155,6 +163,25 @@ export class GameScene extends Phaser.Scene {
     g.fillStyle(0xffffff).fillCircle(er, er, er * 0.45);
     g.generateTexture('enemy-bullet', er * 2, er * 2);
     g.clear();
+
+    // Jefe: estrella de ocho puntas con núcleo; la versión enfurecida invierte los colores.
+    const bossLooks = [
+      ['boss', C.boss, C.bossEnraged],
+      ['boss-enraged', C.bossEnraged, C.bullet],
+    ] as const;
+    for (const [key, color, core] of bossLooks) {
+      const c = B.radius + 8;
+      const points = Array.from({ length: 16 }, (_, i) => {
+        const a = (i / 16) * Math.PI * 2;
+        const r = i % 2 === 0 ? c : c * 0.78;
+        return new Phaser.Geom.Point(c + Math.cos(a) * r, c + Math.sin(a) * r);
+      });
+      g.fillStyle(color).fillPoints(points, true);
+      g.fillStyle(0x000000, 0.45).fillCircle(c, c, B.radius * 0.55);
+      g.fillStyle(core).fillCircle(c, c, B.radius * 0.32);
+      g.generateTexture(key, c * 2, c * 2);
+      g.clear();
+    }
 
     // Bala.
     const bs = W.bulletRadius * 2;
@@ -377,7 +404,7 @@ export class GameScene extends Phaser.Scene {
 
       if (s.phase === 'move') {
         const speed = Math.min(T.baseSpeed + T.speedPerWave * (this.wave - 1), T.maxSpeed);
-        const dir = s.kind === 'shooter' ? this.keepDistance(e, s, time) : this.steer(e, T.radius);
+        const dir = s.kind === 'shooter' ? this.keepDistance(e, s, time) : this.steer(e, T.radius, s.side);
         // Pequeño suavizado para que los empujones de las balas se noten.
         velocity.lerp(dir.scale(speed), E.steerLerp);
         if (this.canAttack(e, s, time)) {
@@ -423,7 +450,7 @@ export class GameScene extends Phaser.Scene {
     const S = ET.shooter;
     const away = new Phaser.Math.Vector2(e.x - this.player.x, e.y - this.player.y);
     const dist = away.length();
-    if (dist > S.preferredDistance + S.distanceTolerance || !this.seesPlayer(e)) return this.steer(e, S.radius);
+    if (dist > S.preferredDistance + S.distanceTolerance || !this.seesPlayer(e)) return this.steer(e, S.radius, s.side);
 
     if (!(e.body as Phaser.Physics.Arcade.Body).blocked.none && time >= s.nextFlipAt) {
       s.side *= -1;
@@ -467,7 +494,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Dirección hacia el jugador, rodeando los pilares que estén en el camino. */
-  private steer(e: Img, radius: number): Phaser.Math.Vector2 {
+  private steer(e: Img, radius: number, preferredSide: number): Phaser.Math.Vector2 {
     const toPlayer = new Phaser.Math.Vector2(this.player.x - e.x, this.player.y - e.y);
     const dir = toPlayer.clone().normalize();
     for (const [fx, fy, pw, ph] of PILLARS) {
@@ -480,7 +507,7 @@ export class GameScene extends Phaser.Scene {
       if (dir.dot(away) > -0.2) continue;
       // Tangente: el lado que acerca al jugador; desempate estable por enemigo.
       let side = Math.sign(away.x * toPlayer.y - away.y * toPlayer.x);
-      if (side === 0) side = stateOf(e).side;
+      if (side === 0) side = preferredSide;
       const tangent = new Phaser.Math.Vector2(-away.y * side, away.x * side);
       const weight = 1.5 - dist / reach;
       dir.add(tangent.scale(weight * 1.5)).add(away.scale(weight * 0.3)).normalize();
@@ -575,16 +602,28 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onBulletEnemy(b: Img, e: Img): void {
-    if (!b.active || !e.active) return;
-    const hit = b.getData('hit') as Set<Img>;
-    if (hit.has(e)) return;
-    hit.add(e);
     const v = (b.body as Phaser.Physics.Arcade.Body).velocity.clone().normalize();
+    if (!this.registerHit(b, e)) return;
+    if (this.damageEnemy(e, this.stats.bulletDamage, v)) this.hitStop(F.hitStopMs);
+  }
+
+  private onBulletBoss(b: Img, boss: Boss): void {
+    const { x, y } = b;
+    if (!this.registerHit(b, boss.sprite)) return;
+    this.burst(this.sparks, F.hitParticles, x, y);
+    boss.takeDamage(this.stats.bulletDamage);
+  }
+
+  /** Gasta la bala o una perforación. Devuelve false si este impacto no cuenta. */
+  private registerHit(b: Img, target: Img): boolean {
+    if (!b.active || !target.active) return false;
+    const hit = b.getData('hit') as Set<Img>;
+    if (hit.has(target)) return false;
+    hit.add(target);
     const pierces = b.getData('pierces') as number;
     if (pierces > 0) b.setData('pierces', pierces - 1);
     else this.killBullet(b);
-
-    if (this.damageEnemy(e, this.stats.bulletDamage, v)) this.hitStop(F.hitStopMs);
+    return true;
   }
 
   /** Daña y empuja a un enemigo en la dirección `v`. Devuelve true si murió. */
@@ -678,14 +717,21 @@ export class GameScene extends Phaser.Scene {
 
   private enemyShoot(e: Img, aim: Phaser.Math.Vector2): void {
     const S = ET.shooter;
-    const x = e.x + aim.x * S.radius;
-    const y = e.y + aim.y * S.radius;
+    this.fireEnemyBullet(e.x + aim.x * S.radius, e.y + aim.y * S.radius, aim, S.bulletSpeed, S.bulletDamage);
+  }
+
+  private fireEnemyBullet(x: number, y: number, dir: Phaser.Math.Vector2, speed: number, damage: number): void {
     const b = this.enemyBullets.get(x, y) as Img | null;
     if (!b) return;
     b.enableBody(true, x, y, true, true);
-    b.setCircle(S.bulletRadius);
+    b.setCircle(ET.shooter.bulletRadius);
     b.setDepth(4);
-    b.setVelocity(aim.x * S.bulletSpeed, aim.y * S.bulletSpeed);
+    b.setData('damage', damage);
+    b.setVelocity(dir.x * speed, dir.y * speed);
+  }
+
+  private clearEnemyBullets(): void {
+    for (const b of this.enemyBullets.getChildren()) if (b.active) this.killBullet(b as Img);
   }
 
   private shooterCooldown(): number {
@@ -701,12 +747,12 @@ export class GameScene extends Phaser.Scene {
 
   private onPlayerShot(b: Img): void {
     if (!b.active) return;
-    this.hurtPlayer(ET.shooter.bulletDamage, b);
+    this.hurtPlayer(b.getData('damage') as number, b);
     this.killBullet(b);
   }
 
   /** Daña y empuja al jugador lejos de `from`. Devuelve false si era invulnerable. */
-  private hurtPlayer(damage: number, from: Img): boolean {
+  private hurtPlayer(damage: number, from: { x: number; y: number }): boolean {
     if (this.dead || this.time.now < this.invulnerableUntil) return false;
 
     this.health = Math.max(0, this.health - damage);
@@ -749,9 +795,13 @@ export class GameScene extends Phaser.Scene {
 
   private startNextWave(): void {
     this.wave += 1;
-    this.spawnQueue = this.buildWave(this.wave);
     this.waveTransition = false;
     this.refreshHud();
+    if (this.wave % B.everyNWaves === 0) {
+      this.startBossFight(this.wave / B.everyNWaves);
+      return;
+    }
+    this.spawnQueue = this.buildWave(this.wave);
     this.showBanner(`OLEADA ${this.wave}`);
 
     this.time.addEvent({
@@ -762,6 +812,33 @@ export class GameScene extends Phaser.Scene {
         this.telegraphSpawn(this.spawnQueue.pop()!);
       },
     });
+  }
+
+  /** Oleada de jefe: aparece solo él. `appearance` es 1 la primera vez. */
+  private startBossFight(appearance: number): void {
+    this.showBanner('¡PELIGRO!  SE ACERCA EL COLOSO');
+    const boss = new Boss(
+      this,
+      {
+        player: this.player,
+        pillars: PILLAR_RECTS,
+        warnings: this.warnings,
+        steer: (from, radius) => this.steer(from, radius, 1),
+        fireBullet: (x, y, dir, speed, damage) => this.fireEnemyBullet(x, y, dir, speed, damage),
+        clearBullets: () => this.clearEnemyBullets(),
+        hurtPlayer: (damage, from) => this.hurtPlayer(damage, from),
+        burst: (count, x, y) => this.burst(this.sparks, count, x, y),
+        onDefeated: (x, y) => {
+          this.boss = undefined;
+          this.addScore(B.scoreValue * appearance, x, y);
+        },
+      },
+      appearance,
+    );
+    this.boss = boss;
+    this.physics.add.collider(boss.sprite, this.walls);
+    this.physics.add.overlap(boss.sprite, this.bullets, (_s, b) => this.onBulletBoss(b as Img, boss));
+    this.physics.add.overlap(this.player, boss.sprite, () => boss.touchPlayer());
   }
 
   /** Reparte los tipos de la oleada en orden aleatorio; el total no cambia, solo la mezcla. */
@@ -778,14 +855,14 @@ export class GameScene extends Phaser.Scene {
 
   private checkWaveCleared(): void {
     if (this.waveTransition || this.spawnQueue.length > 0 || this.pendingSpawns > 0) return;
-    if (this.enemies.countActive(true) > 0) return;
+    if (this.enemies.countActive(true) > 0 || this.boss) return;
 
     this.waveTransition = true;
     const bonus = WV.waveClearBonus * this.wave;
     this.addScore(bonus);
     this.showBanner(`¡OLEADA SUPERADA!  +${bonus}`);
     // Sin balas pendientes: nadie debe morir después de ganar ni al volver de la pausa.
-    for (const b of this.enemyBullets.getChildren()) if (b.active) this.killBullet(b as Img);
+    this.clearEnemyBullets();
     this.time.delayedCall(WV.upgradeDelayMs, () => !this.dead && this.offerUpgrades());
   }
 

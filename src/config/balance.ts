@@ -148,8 +148,58 @@ export const BALANCE = {
       bulletSpeed: 270,
       bulletRadius: 6,
       bulletDamage: 12,
-      maxBullets: 60,
+      maxBullets: 250, // compartidas con el jefe
       aimLineLength: 300,
+    },
+  },
+
+  /**
+   * Jefe. Repite siempre embestida -> anillo -> lluvia, con un descanso entre ataques.
+   * Los valores "growth" se multiplican en cada aparición.
+   */
+  boss: {
+    everyNWaves: 5,
+    radius: 40,
+    spawn: [0.5, 0.32], // dónde cae, como fracción de la arena
+    entranceMs: 2400,
+    fallMs: 350, // última parte de la entrada
+    pushRadius: 240, // onda al caer y al enfurecerse: empuja sin dañar
+    pushSpeed: 520,
+    health: 400, // suficiente para ver los tres ataques antes de la segunda fase
+    healthGrowth: 2.2,
+    damageGrowth: 1.15,
+    windupGrowth: 0.9, // avisos más cortos en cada aparición...
+    minWindupScale: 0.55, // ...pero nunca menos que esto
+    maxRepeats: 4, // tope de embestidas o anillos seguidos
+    speed: 70,
+    spin: 0.012,
+    contactDamage: 20,
+    scoreValue: 500, // multiplicado por el número de aparición
+    restMs: 1300, // descanso entre ataques
+    enrageAt: 0.5, // fracción de vida
+    enrageMs: 1300,
+    enragedRestMs: 750,
+    enragedWindupScale: 0.8,
+    charge: { windupMs: 900, repeatWindupMs: 650, speed: 640, damage: 30 },
+    ring: {
+      windupMs: 950,
+      repeatWindupMs: 650,
+      bullets: 14,
+      bulletsPerAppearance: 2,
+      maxBullets: 24,
+      bulletSpeed: 220,
+      damage: 12,
+      aimLineLength: 130,
+    },
+    rain: {
+      marks: 5,
+      marksPerAppearance: 1,
+      enragedExtraMarks: 3,
+      maxMarks: 14,
+      intervalMs: 340,
+      delayMs: 850,
+      radius: 70,
+      damage: 22,
     },
   },
 
@@ -172,6 +222,10 @@ export const BALANCE = {
     killShake: { durationMs: 110, intensity: 0.007 },
     playerHurtShake: { durationMs: 220, intensity: 0.014 },
     slamShake: { durationMs: 160, intensity: 0.008 },
+    bossShake: { durationMs: 350, intensity: 0.016 },
+    bossParticles: 30,
+    bossDeathMs: 1100,
+    bossDeathBursts: 7,
     hitFlashMs: 60, // destello blanco del enemigo al recibir un golpe
     hitStopMs: 35, // micro-pausa al matar un enemigo
     muzzleFlashMs: 45,
@@ -191,6 +245,10 @@ export const BALANCE = {
     bullet: 0xfff27a,
     enemies: { fast: 0xff4d6d, tank: 0xff9f1c, shooter: 0xb36bff },
     enemyBullet: 0xe6a8ff,
+    boss: 0xd8dee9,
+    bossEnraged: 0xff3b30,
+    bossBar: 0xff9d5c,
+    bossAlarm: 0xff3b30,
     attackWarning: 0xffffff,
     muzzle: 0xfff6c2,
     hpBar: 0x5cff8a,

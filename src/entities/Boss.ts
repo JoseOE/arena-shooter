@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { playSfx } from '../audio';
 import { BALANCE } from '../config/balance';
+import { smoothing } from '../smoothing';
 import { textStyle } from '../ui';
 
 const { arena, boss: B, feel: F, colors: C } = BALANCE;
@@ -223,7 +224,8 @@ export class Boss {
 
   // ---------------------------------------------------------------- ciclo de ataques
 
-  update(time: number): void {
+  /** `dt` en segundos. */
+  update(time: number, dt: number): void {
     this.drawBar();
     if (this.state === 'entering' || this.state === 'dying') return;
 
@@ -231,13 +233,13 @@ export class Boss {
     // Mira hacia donde embiste o, si no, hacia el jugador.
     const charging = this.state === 'chargeWindup' || this.state === 'charging';
     const facing = charging ? this.aim.angle() : Phaser.Math.Angle.BetweenPoints(this.sprite, this.host.player);
-    this.sprite.rotation = Phaser.Math.Angle.RotateTo(this.sprite.rotation, facing, BALANCE.sprites.turnStep);
+    this.sprite.rotation = Phaser.Math.Angle.RotateTo(this.sprite.rotation, facing, BALANCE.sprites.turnSpeed * dt);
     const done = time >= this.stateEndsAt;
 
     switch (this.state) {
       case 'rest':
         // Momento para castigarlo: solo camina hacia el jugador.
-        velocity.lerp(this.host.steer(this.sprite, B.radius).scale(B.speed), BALANCE.enemy.steerLerp);
+        velocity.lerp(this.host.steer(this.sprite, B.radius).scale(B.speed), smoothing(BALANCE.enemy.steerRate, dt));
         if (done) this.startAttack(time);
         break;
       case 'enraging':

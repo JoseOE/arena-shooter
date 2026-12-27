@@ -81,7 +81,7 @@ export const BALANCE = {
   enemy: {
     spawnTelegraphMs: 650, // aviso visual antes de aparecer
     minSpawnDistance: 180, // distancia mínima al jugador al aparecer
-    steerLerp: 0.08, // qué tan rápido corrige su rumbo (0-1)
+    steerRate: 12, // qué tan rápido corrige su rumbo y se frena tras un empujón (por segundo)
     avoidMargin: 34, // distancia extra a un pilar a la que empieza a rodearlo
   },
 
@@ -238,7 +238,7 @@ export const BALANCE = {
    */
   sprites: {
     centerX: 16.5, // centro del cuerpo en los PNG; el arma sobresale hacia la derecha
-    turnStep: 0.15, // giro máximo por frame al cambiar de dirección (radianes)
+    turnSpeed: 20, // giro máximo al cambiar de dirección (radianes por segundo)
     floorFile: 'tile_11',
     floorDarkness: 0.72, // 0-1: oscuro para que destaquen balas y avisos
     ringAlpha: 0.33, // relleno del aro que marca la colisión

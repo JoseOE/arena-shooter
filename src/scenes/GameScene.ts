@@ -3,6 +3,7 @@ import { playSfx } from '../audio';
 import { BALANCE } from '../config/balance';
 import { Boss } from '../entities/Boss';
 import { createStats, rollUpgrades, type PlayerStats, type Upgrade, type UpgradeLevels } from '../upgrades';
+import { smoothing } from '../smoothing';
 import { isShakeOn } from '../storage';
 import { onEscape, textStyle } from '../ui';
 import type { GameResult } from './GameOverScene';
@@ -130,9 +131,9 @@ export class GameScene extends Phaser.Scene {
 
     const dt = delta / 1000;
     this.updatePlayer(time, dt);
-    this.updateEnemies(time);
+    this.updateEnemies(time, dt);
     if (this.dead) return;
-    this.boss?.update(time);
+    this.boss?.update(time, dt);
     if (this.dead) {
       this.warnings.clear();
       return;
@@ -384,7 +385,10 @@ export class GameScene extends Phaser.Scene {
     const pointer = this.input.activePointer;
     this.player.rotation = Phaser.Math.Angle.Between(this.player.x, this.player.y, pointer.worldX, pointer.worldY);
 
-    if (pointer.leftButtonDown() && time - this.lastShotAt >= this.stats.fireRateMs) {
+    const nextShotAt = this.lastShotAt + this.stats.fireRateMs;
+    if (pointer.leftButtonDown() && time >= nextShotAt) {
+      // Conservar lo que sobró del frame: si no, a pocos Hz se dispararía más lento.
+      this.lastShotAt = Math.max(nextShotAt, time - dt * 1000);
       this.shoot(time);
     }
 
@@ -429,7 +433,7 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: ghost, alpha: 0, duration: F.dashTrailMs, onComplete: () => ghost.destroy() });
   }
 
-  private updateEnemies(time: number): void {
+  private updateEnemies(time: number, dt: number): void {
     this.warnings.clear();
     // Copia: un ataque puede modificar el grupo durante el recorrido.
     for (const obj of [...this.enemies.getChildren()]) {
@@ -446,7 +450,7 @@ export class GameScene extends Phaser.Scene {
         const dir = s.kind === 'shooter' ? this.keepDistance(e, s, time) : this.steer(e, T.radius, s.side);
         facing = dir.angle();
         // Pequeño suavizado para que los empujones de las balas se noten.
-        velocity.lerp(dir.scale(speed), E.steerLerp);
+        velocity.lerp(dir.scale(speed), smoothing(E.steerRate, dt));
         if (this.canAttack(e, s, time)) {
           s.phase = 'windup';
           s.phaseEndsAt = time + T.windupMs;
@@ -456,7 +460,7 @@ export class GameScene extends Phaser.Scene {
         // Embestida en curso: conserva su velocidad hasta que termine.
         if (time >= s.phaseEndsAt) this.recover(s, time);
       } else {
-        velocity.lerp(Phaser.Math.Vector2.ZERO, E.steerLerp * 2);
+        velocity.lerp(Phaser.Math.Vector2.ZERO, smoothing(E.steerRate * 2, dt));
         if (s.phase === 'recover') {
           if (time >= s.phaseEndsAt) s.phase = 'move';
         } else if (time >= s.phaseEndsAt) {
@@ -467,7 +471,7 @@ export class GameScene extends Phaser.Scene {
         }
       }
 
-      if (s.kind !== 'shooter') e.rotation = Phaser.Math.Angle.RotateTo(e.rotation, facing, SP.turnStep);
+      if (s.kind !== 'shooter') e.rotation = Phaser.Math.Angle.RotateTo(e.rotation, facing, SP.turnSpeed * dt);
       else if (s.phase === 'windup') e.rotation = s.aim.angle();
       else e.rotation = Phaser.Math.Angle.Between(e.x, e.y, this.player.x, this.player.y);
     }
@@ -565,7 +569,6 @@ export class GameScene extends Phaser.Scene {
   // ---------------------------------------------------------------- combat
 
   private shoot(time: number): void {
-    this.lastShotAt = time;
     playSfx('shoot');
     const angle = this.player.rotation + Phaser.Math.DegToRad(Phaser.Math.FloatBetween(-W.spreadDeg, W.spreadDeg));
     const mx = this.player.x + Math.cos(this.player.rotation) * W.muzzleOffset;

@@ -38,20 +38,80 @@ export const BALANCE = {
     maxBullets: 60,
   },
 
+  /** Valores comunes a todos los enemigos. */
   enemy: {
-    radius: 13,
-    baseSpeed: 95,
-    speedPerWave: 8, // velocidad extra por oleada
-    maxSpeed: 200,
-    baseHealth: 3,
-    healthEveryNWaves: 3, // +1 de vida cada N oleadas
-    contactDamage: 15,
-    knockbackFromBullet: 140,
-    scoreValue: 10,
     spawnTelegraphMs: 650, // aviso visual antes de aparecer
     minSpawnDistance: 180, // distancia mínima al jugador al aparecer
     steerLerp: 0.08, // qué tan rápido corrige su rumbo (0-1)
     avoidMargin: 34, // distancia extra a un pilar a la que empieza a rodearlo
+  },
+
+  /**
+   * Tipos de enemigo. Todos atacan igual: aviso (windupMs) -> ataque -> pausa (recoverMs).
+   * healthPerWave acepta decimales: la vida final se redondea hacia abajo.
+   */
+  enemyTypes: {
+    /** Rápido y débil: embiste en línea recta. */
+    fast: {
+      radius: 13,
+      baseSpeed: 130,
+      speedPerWave: 8,
+      maxSpeed: 210,
+      baseHealth: 2,
+      healthPerWave: 0.25,
+      contactDamage: 15,
+      knockbackFromBullet: 140,
+      scoreValue: 10,
+      spin: 0.04, // giro por frame
+      attackRange: 120, // distancia al jugador a la que empieza el aviso
+      windupMs: 350,
+      recoverMs: 400,
+      lungeSpeed: 460,
+      lungeMs: 260,
+    },
+    /** Lento y resistente: golpea el suelo a su alrededor. */
+    tank: {
+      radius: 22,
+      baseSpeed: 55,
+      speedPerWave: 2,
+      maxSpeed: 85,
+      baseHealth: 14,
+      healthPerWave: 1.5,
+      contactDamage: 20,
+      knockbackFromBullet: 25,
+      scoreValue: 40,
+      spin: 0.01,
+      attackRange: 75,
+      windupMs: 750,
+      recoverMs: 700,
+      slamRadius: 100,
+      slamDamage: 30,
+    },
+    /** Guarda distancia y dispara; la línea de aviso marca la trayectoria exacta. */
+    shooter: {
+      radius: 14,
+      baseSpeed: 90,
+      speedPerWave: 4,
+      maxSpeed: 140,
+      baseHealth: 4,
+      healthPerWave: 0.34,
+      contactDamage: 10,
+      knockbackFromBullet: 110,
+      scoreValue: 25,
+      spin: 0, // siempre mira al jugador
+      attackRange: 420,
+      windupMs: 600,
+      recoverMs: 250,
+      cooldownMs: { min: 1400, max: 2200 }, // espera entre disparos
+      preferredDistance: 270,
+      distanceTolerance: 40, // dentro de este margen rodea al jugador
+      strafeFlipMs: 600, // tiempo mínimo entre cambios de lado al chocar
+      bulletSpeed: 270,
+      bulletRadius: 6,
+      bulletDamage: 12,
+      maxBullets: 60,
+      aimLineLength: 300,
+    },
   },
 
   waves: {
@@ -60,6 +120,11 @@ export const BALANCE = {
     spawnIntervalMs: 380, // tiempo entre apariciones dentro de una oleada
     timeBetweenWavesMs: 1800,
     waveClearBonus: 50, // multiplicado por el número de oleada
+    /** Enemigos especiales: 1 en firstWave y uno más cada wavesPerExtra oleadas. El resto son rápidos. */
+    specials: {
+      tank: { firstWave: 2, wavesPerExtra: 2 },
+      shooter: { firstWave: 3, wavesPerExtra: 2 },
+    },
   },
 
   feel: {
@@ -67,6 +132,7 @@ export const BALANCE = {
     hitShake: { durationMs: 70, intensity: 0.004 },
     killShake: { durationMs: 110, intensity: 0.007 },
     playerHurtShake: { durationMs: 220, intensity: 0.014 },
+    slamShake: { durationMs: 160, intensity: 0.008 },
     hitFlashMs: 60, // destello blanco del enemigo al recibir un golpe
     hitStopMs: 35, // micro-pausa al matar un enemigo
     muzzleFlashMs: 45,
@@ -83,9 +149,9 @@ export const BALANCE = {
     player: 0x4fd1ff,
     playerGun: 0xe8f6ff,
     bullet: 0xfff27a,
-    enemy: 0xff4d6d,
-    enemyDeath: 0xff8fa3,
-    spawnWarning: 0xff4d6d,
+    enemies: { fast: 0xff4d6d, tank: 0xff9f1c, shooter: 0xb36bff },
+    enemyBullet: 0xe6a8ff,
+    attackWarning: 0xffffff,
     muzzle: 0xfff6c2,
     hpBar: 0x5cff8a,
     hpBarLow: 0xff4d4d,

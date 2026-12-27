@@ -1,23 +1,48 @@
 import Phaser from 'phaser';
 import { BALANCE } from '../config/balance';
 
-const { arena, player: P, weapon: W, enemy: E, waves: WV, feel: F, colors: C } = BALANCE;
+const { arena, player: P, weapon: W, enemy: E, enemyTypes: ET, waves: WV, feel: F, colors: C } = BALANCE;
 
 type Img = Phaser.Physics.Arcade.Image;
 
+type EnemyKind = keyof typeof ET;
+const ENEMY_KINDS = Object.keys(ET) as EnemyKind[];
+
+/** Todos los enemigos siguen el mismo ciclo; 'windup' es el aviso previo al ataque. */
+interface EnemyState {
+  kind: EnemyKind;
+  hp: number;
+  /** Lado preferido (-1 o 1) para rodear pilares y al jugador. */
+  side: number;
+  phase: 'move' | 'windup' | 'attack' | 'recover';
+  phaseEndsAt: number;
+  nextAttackAt: number;
+  nextFlipAt: number;
+  /** Dirección del ataque, fijada al empezar el aviso. */
+  aim: Phaser.Math.Vector2;
+}
+
+const stateOf = (e: Img) => e.getData('state') as EnemyState;
+
 const PILLARS = arena.pillars;
+const PILLAR_RECTS = PILLARS.map(
+  ([fx, fy, w, h]) => new Phaser.Geom.Rectangle(fx * arena.width - w / 2, fy * arena.height - h / 2, w, h),
+);
 
 export class GameScene extends Phaser.Scene {
   private player!: Img;
   private walls!: Phaser.Physics.Arcade.StaticGroup;
   private bullets!: Phaser.Physics.Arcade.Group;
   private enemies!: Phaser.Physics.Arcade.Group;
+  private enemyBullets!: Phaser.Physics.Arcade.Group;
   private keys!: Record<'up' | 'down' | 'left' | 'right', Phaser.Input.Keyboard.Key>;
 
   private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
-  private gore!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private gore!: Record<EnemyKind, Phaser.GameObjects.Particles.ParticleEmitter>;
   private playerBits!: Phaser.GameObjects.Particles.ParticleEmitter;
   private muzzleFlash!: Phaser.GameObjects.Image;
+  /** Avisos de ataque: se redibuja en cada frame. */
+  private warnings!: Phaser.GameObjects.Graphics;
 
   private hud!: {
     score: Phaser.GameObjects.Text;
@@ -30,7 +55,7 @@ export class GameScene extends Phaser.Scene {
   private health = 0;
   private score = 0;
   private wave = 0;
-  private toSpawn = 0;
+  private spawnQueue: EnemyKind[] = [];
   private pendingSpawns = 0;
   private lastShotAt = 0;
   private invulnerableUntil = 0;
@@ -46,7 +71,7 @@ export class GameScene extends Phaser.Scene {
     this.health = P.maxHealth;
     this.score = 0;
     this.wave = 0;
-    this.toSpawn = 0;
+    this.spawnQueue = [];
     this.pendingSpawns = 0;
     this.lastShotAt = 0;
     this.invulnerableUntil = 0;
@@ -78,7 +103,8 @@ export class GameScene extends Phaser.Scene {
 
     const dt = delta / 1000;
     this.updatePlayer(time, dt);
-    this.updateEnemies();
+    this.updateEnemies(time);
+    if (this.dead) return;
     this.updateBullets(time);
     this.checkWaveCleared();
   }
@@ -98,20 +124,25 @@ export class GameScene extends Phaser.Scene {
     g.generateTexture('player', ps, ps);
     g.clear();
 
-    // Enemigo: rombo.
-    const es = E.radius * 2 + 6;
-    const c = es / 2;
-    g.fillStyle(C.enemy).fillPoints(
-      [
-        new Phaser.Geom.Point(c, 0),
-        new Phaser.Geom.Point(es, c),
-        new Phaser.Geom.Point(c, es),
-        new Phaser.Geom.Point(0, c),
-      ],
-      true,
-    );
-    g.fillStyle(0x000000, 0.35).fillCircle(c, c, E.radius * 0.4);
-    g.generateTexture('enemy', es, es);
+    // Enemigos: rombo (rápido), hexágono (resistente) y triángulo apuntando a la derecha (tirador).
+    const sides: Record<EnemyKind, number> = { fast: 4, tank: 6, shooter: 3 };
+    for (const kind of ENEMY_KINDS) {
+      const c = ET[kind].radius + 3;
+      const points = Array.from({ length: sides[kind] }, (_, i) => {
+        const a = (i / sides[kind]) * Math.PI * 2;
+        return new Phaser.Geom.Point(c + Math.cos(a) * c, c + Math.sin(a) * c);
+      });
+      g.fillStyle(C.enemies[kind]).fillPoints(points, true);
+      g.fillStyle(0x000000, 0.35).fillCircle(c, c, ET[kind].radius * 0.4);
+      g.generateTexture(`enemy-${kind}`, c * 2, c * 2);
+      g.clear();
+    }
+
+    // Bala enemiga: más grande que la del jugador y con centro blanco.
+    const er = ET.shooter.bulletRadius;
+    g.fillStyle(C.enemyBullet).fillCircle(er, er, er);
+    g.fillStyle(0xffffff).fillCircle(er, er, er * 0.45);
+    g.generateTexture('enemy-bullet', er * 2, er * 2);
     g.clear();
 
     // Bala.
@@ -171,6 +202,11 @@ export class GameScene extends Phaser.Scene {
       maxSize: W.maxBullets,
     });
     this.enemies = this.physics.add.group();
+    this.enemyBullets = this.physics.add.group({
+      classType: Phaser.Physics.Arcade.Image,
+      defaultKey: 'enemy-bullet',
+      maxSize: ET.shooter.maxBullets,
+    });
   }
 
   private createEffects(): void {
@@ -184,16 +220,18 @@ export class GameScene extends Phaser.Scene {
     this.sparks = this.add
       .particles(0, 0, 'particle', { ...base, speed: { min: 120, max: 340 }, tint: [C.bullet, 0xffffff] })
       .setDepth(8);
-    this.gore = this.add
-      .particles(0, 0, 'particle', {
-        ...base,
-        lifespan: { min: 250, max: 600 },
-        speed: { min: 80, max: 360 },
-        scale: { start: 1.4, end: 0 },
-        rotate: { min: 0, max: 360 },
-        tint: [C.enemy, C.enemyDeath, 0xffffff],
-      })
-      .setDepth(8);
+    const goreFor = (kind: EnemyKind) =>
+      this.add
+        .particles(0, 0, 'particle', {
+          ...base,
+          lifespan: { min: 250, max: 600 },
+          speed: { min: 80, max: 360 },
+          scale: { start: 1.4, end: 0 },
+          rotate: { min: 0, max: 360 },
+          tint: [C.enemies[kind], 0xffffff],
+        })
+        .setDepth(8);
+    this.gore = { fast: goreFor('fast'), tank: goreFor('tank'), shooter: goreFor('shooter') };
     this.playerBits = this.add
       .particles(0, 0, 'particle', {
         ...base,
@@ -204,6 +242,7 @@ export class GameScene extends Phaser.Scene {
       .setDepth(8);
 
     this.muzzleFlash = this.add.image(0, 0, 'muzzle').setDepth(6).setVisible(false).setBlendMode(Phaser.BlendModes.ADD);
+    this.warnings = this.add.graphics().setDepth(2);
   }
 
   private createHud(): void {
@@ -238,6 +277,8 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.collider(this.enemies, this.walls);
     this.physics.add.collider(this.enemies, this.enemies);
     this.physics.add.overlap(this.bullets, this.walls, (b) => this.onBulletWall(b as Img));
+    this.physics.add.overlap(this.enemyBullets, this.walls, (b) => this.onBulletWall(b as Img));
+    this.physics.add.overlap(this.player, this.enemyBullets, (_p, b) => this.onPlayerShot(b as Img));
     this.physics.add.overlap(this.bullets, this.enemies, (b, e) => this.onBulletEnemy(b as Img, e as Img));
     this.physics.add.overlap(this.player, this.enemies, (_p, e) => this.onPlayerTouched(e as Img));
   }
@@ -270,26 +311,114 @@ export class GameScene extends Phaser.Scene {
     this.player.setAlpha(time < this.invulnerableUntil ? (Math.floor(time / 60) % 2 ? 0.35 : 1) : 1);
   }
 
-  private updateEnemies(): void {
-    const speed = Math.min(E.baseSpeed + E.speedPerWave * (this.wave - 1), E.maxSpeed);
-    for (const obj of this.enemies.getChildren()) {
+  private updateEnemies(time: number): void {
+    this.warnings.clear();
+    // Copia: un ataque puede modificar el grupo durante el recorrido.
+    for (const obj of [...this.enemies.getChildren()]) {
       const e = obj as Img;
       if (!e.active) continue;
-      // Pequeño suavizado para que los empujones de las balas se noten.
-      const body = e.body as Phaser.Physics.Arcade.Body;
-      const desired = this.steer(e).scale(speed);
-      body.velocity.lerp(desired, E.steerLerp);
-      e.rotation += 0.04;
+      const s = stateOf(e);
+      const T = ET[s.kind];
+      const velocity = (e.body as Phaser.Physics.Arcade.Body).velocity;
+
+      if (s.phase === 'move') {
+        const speed = Math.min(T.baseSpeed + T.speedPerWave * (this.wave - 1), T.maxSpeed);
+        const dir = s.kind === 'shooter' ? this.keepDistance(e, s, time) : this.steer(e, T.radius);
+        // Pequeño suavizado para que los empujones de las balas se noten.
+        velocity.lerp(dir.scale(speed), E.steerLerp);
+        if (this.canAttack(e, s, time)) {
+          s.phase = 'windup';
+          s.phaseEndsAt = time + T.windupMs;
+          s.aim.set(this.player.x - e.x, this.player.y - e.y).normalize();
+        }
+      } else if (s.phase === 'attack') {
+        // Embestida en curso: conserva su velocidad hasta que termine.
+        if (time >= s.phaseEndsAt) this.recover(s, time);
+      } else {
+        velocity.lerp(Phaser.Math.Vector2.ZERO, E.steerLerp * 2);
+        if (s.phase === 'recover') {
+          if (time >= s.phaseEndsAt) s.phase = 'move';
+        } else if (time >= s.phaseEndsAt) {
+          this.attack(e, s, time);
+          if (this.dead) return;
+        } else {
+          this.drawWarning(e, s, 1 - (s.phaseEndsAt - time) / T.windupMs);
+        }
+      }
+
+      if (s.kind !== 'shooter') e.rotation += T.spin;
+      else if (s.phase === 'windup') e.rotation = s.aim.angle();
+      else e.rotation = Phaser.Math.Angle.Between(e.x, e.y, this.player.x, this.player.y);
+    }
+  }
+
+  private canAttack(e: Img, s: EnemyState, time: number): boolean {
+    if (time < s.nextAttackAt) return false;
+    if (Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) > ET[s.kind].attackRange) return false;
+    return this.seesPlayer(e);
+  }
+
+  /** Sin pilares entre el enemigo y el jugador. */
+  private seesPlayer(e: Img): boolean {
+    const line = new Phaser.Geom.Line(e.x, e.y, this.player.x, this.player.y);
+    return !PILLAR_RECTS.some((r) => Phaser.Geom.Intersects.LineToRectangle(line, r));
+  }
+
+  /** Se acerca si está lejos o no ve al jugador, se aleja si está cerca y, si no, lo rodea. */
+  private keepDistance(e: Img, s: EnemyState, time: number): Phaser.Math.Vector2 {
+    const S = ET.shooter;
+    const away = new Phaser.Math.Vector2(e.x - this.player.x, e.y - this.player.y);
+    const dist = away.length();
+    if (dist > S.preferredDistance + S.distanceTolerance || !this.seesPlayer(e)) return this.steer(e, S.radius);
+
+    if (!(e.body as Phaser.Physics.Arcade.Body).blocked.none && time >= s.nextFlipAt) {
+      s.side *= -1;
+      s.nextFlipAt = time + S.strafeFlipMs;
+    }
+    away.normalize();
+    const around = new Phaser.Math.Vector2(-away.y * s.side, away.x * s.side);
+    return dist < S.preferredDistance - S.distanceTolerance ? away.add(around.scale(0.5)).normalize() : around;
+  }
+
+  private recover(s: EnemyState, time: number): void {
+    s.phase = 'recover';
+    s.phaseEndsAt = time + ET[s.kind].recoverMs;
+  }
+
+  /** Dibuja el aviso de ataque; `progress` va de 0 a 1. */
+  private drawWarning(e: Img, s: EnemyState, progress: number): void {
+    const g = this.warnings;
+    const color = C.enemies[s.kind];
+    const { radius } = ET[s.kind];
+    // Anillo que se cierra sobre el enemigo: común a los tres.
+    g.lineStyle(2, C.attackWarning, 0.4 + 0.6 * progress).strokeCircle(e.x, e.y, radius * (2.2 - progress));
+
+    if (s.kind === 'tank') {
+      // Área del golpe: el relleno llega al borde justo al golpear.
+      const R = ET.tank.slamRadius;
+      g.fillStyle(color, 0.12).fillCircle(e.x, e.y, R);
+      g.fillStyle(color, 0.25).fillCircle(e.x, e.y, R * progress);
+      g.lineStyle(2, color, 0.9).strokeCircle(e.x, e.y, R);
+      return;
+    }
+
+    // Trayectoria de la embestida o de la bala.
+    const length = s.kind === 'fast' ? (ET.fast.lungeSpeed * ET.fast.lungeMs) / 1000 : ET.shooter.aimLineLength;
+    g.lineStyle(s.kind === 'fast' ? radius : 2, color, 0.2 + 0.5 * progress);
+    g.lineBetween(e.x, e.y, e.x + s.aim.x * length, e.y + s.aim.y * length);
+    if (s.kind === 'shooter') {
+      const r = ET.shooter.bulletRadius * progress;
+      g.fillStyle(C.enemyBullet).fillCircle(e.x + s.aim.x * (radius + 6), e.y + s.aim.y * (radius + 6), r);
     }
   }
 
   /** Dirección hacia el jugador, rodeando los pilares que estén en el camino. */
-  private steer(e: Img): Phaser.Math.Vector2 {
+  private steer(e: Img, radius: number): Phaser.Math.Vector2 {
     const toPlayer = new Phaser.Math.Vector2(this.player.x - e.x, this.player.y - e.y);
     const dir = toPlayer.clone().normalize();
     for (const [fx, fy, pw, ph] of PILLARS) {
       const away = new Phaser.Math.Vector2(e.x - fx * arena.width, e.y - fy * arena.height);
-      const reach = Math.max(pw, ph) / 2 + E.radius + E.avoidMargin;
+      const reach = Math.max(pw, ph) / 2 + radius + E.avoidMargin;
       const dist = away.length();
       if (dist > reach || dist === 0) continue;
       away.normalize();
@@ -297,7 +426,7 @@ export class GameScene extends Phaser.Scene {
       if (dir.dot(away) > -0.2) continue;
       // Tangente: el lado que acerca al jugador; desempate estable por enemigo.
       let side = Math.sign(away.x * toPlayer.y - away.y * toPlayer.x);
-      if (side === 0) side = e.getData('side') as number;
+      if (side === 0) side = stateOf(e).side;
       const tangent = new Phaser.Math.Vector2(-away.y * side, away.x * side);
       const weight = 1.5 - dist / reach;
       dir.add(tangent.scale(weight * 1.5)).add(away.scale(weight * 0.3)).normalize();
@@ -358,16 +487,16 @@ export class GameScene extends Phaser.Scene {
     const v = (b.body as Phaser.Physics.Arcade.Body).velocity.clone().normalize();
     this.killBullet(b);
 
-    const hp = (e.getData('hp') as number) - W.bulletDamage;
-    e.setData('hp', hp);
+    const s = stateOf(e);
+    s.hp -= W.bulletDamage;
 
     // Empujón en dirección de la bala.
     const eb = e.body as Phaser.Physics.Arcade.Body;
-    eb.velocity.add(v.clone().scale(E.knockbackFromBullet));
+    eb.velocity.add(v.clone().scale(ET[s.kind].knockbackFromBullet));
 
-    this.burst(this.gore, F.hitParticles, e.x, e.y, Phaser.Math.RadToDeg(Math.atan2(v.y, v.x)), 50);
+    this.burst(this.gore[s.kind], F.hitParticles, e.x, e.y, Phaser.Math.RadToDeg(Math.atan2(v.y, v.x)), 50);
 
-    if (hp <= 0) {
+    if (s.hp <= 0) {
       this.killEnemy(e);
       return;
     }
@@ -380,27 +509,85 @@ export class GameScene extends Phaser.Scene {
 
   private killEnemy(e: Img): void {
     const { x, y } = e;
+    const { kind } = stateOf(e);
     e.destroy();
-    this.burst(this.gore, F.deathParticles, x, y);
+    this.burst(this.gore[kind], F.deathParticles, x, y);
     this.cameras.main.shake(F.killShake.durationMs, F.killShake.intensity);
     this.hitStop(F.hitStopMs);
 
     // Anillo expansivo.
-    const ring = this.add.circle(x, y, E.radius, 0xffffff, 0).setStrokeStyle(3, 0xffffff).setDepth(7);
+    const ring = this.add.circle(x, y, ET[kind].radius, 0xffffff, 0).setStrokeStyle(3, 0xffffff).setDepth(7);
     this.tweens.add({ targets: ring, scale: 2.6, alpha: 0, duration: 220, onComplete: () => ring.destroy() });
 
-    this.addScore(E.scoreValue, x, y);
+    this.addScore(ET[kind].scoreValue, x, y);
+  }
+
+  /** Ejecuta el ataque al terminar el aviso. */
+  private attack(e: Img, s: EnemyState, time: number): void {
+    if (s.kind === 'fast') {
+      s.phase = 'attack';
+      s.phaseEndsAt = time + ET.fast.lungeMs;
+      e.setVelocity(s.aim.x * ET.fast.lungeSpeed, s.aim.y * ET.fast.lungeSpeed);
+      return;
+    }
+
+    this.recover(s, time);
+    if (s.kind === 'tank') {
+      this.slam(e);
+    } else {
+      s.nextAttackAt = time + this.shooterCooldown();
+      this.enemyShoot(e, s.aim);
+    }
+  }
+
+  private slam(e: Img): void {
+    const R = ET.tank.slamRadius;
+    const ring = this.add.circle(e.x, e.y, R, C.enemies.tank, 0.35).setStrokeStyle(4, 0xffffff).setDepth(2);
+    this.tweens.add({ targets: ring, scale: 1.1, alpha: 0, duration: 260, onComplete: () => ring.destroy() });
+    this.cameras.main.shake(F.slamShake.durationMs, F.slamShake.intensity);
+    if (Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) <= R) {
+      this.hurtPlayer(ET.tank.slamDamage, e);
+    }
+  }
+
+  private enemyShoot(e: Img, aim: Phaser.Math.Vector2): void {
+    const S = ET.shooter;
+    const x = e.x + aim.x * S.radius;
+    const y = e.y + aim.y * S.radius;
+    const b = this.enemyBullets.get(x, y) as Img | null;
+    if (!b) return;
+    b.enableBody(true, x, y, true, true);
+    b.setCircle(S.bulletRadius);
+    b.setDepth(4);
+    b.setVelocity(aim.x * S.bulletSpeed, aim.y * S.bulletSpeed);
+  }
+
+  private shooterCooldown(): number {
+    return Phaser.Math.Between(ET.shooter.cooldownMs.min, ET.shooter.cooldownMs.max);
   }
 
   private onPlayerTouched(e: Img): void {
-    if (this.dead || this.time.now < this.invulnerableUntil) return;
+    if (!e.active) return;
+    if (!this.hurtPlayer(ET[stateOf(e).kind].contactDamage, e)) return;
+    const away = new Phaser.Math.Vector2(e.x - this.player.x, e.y - this.player.y).normalize();
+    (e.body as Phaser.Physics.Arcade.Body).velocity.add(away.scale(P.knockbackOnHit));
+  }
 
-    this.health = Math.max(0, this.health - E.contactDamage);
+  private onPlayerShot(b: Img): void {
+    if (!b.active) return;
+    this.hurtPlayer(ET.shooter.bulletDamage, b);
+    this.killBullet(b);
+  }
+
+  /** Daña y empuja al jugador lejos de `from`. Devuelve false si era invulnerable. */
+  private hurtPlayer(damage: number, from: Img): boolean {
+    if (this.dead || this.time.now < this.invulnerableUntil) return false;
+
+    this.health = Math.max(0, this.health - damage);
     this.invulnerableUntil = this.time.now + P.invulnerableMs;
 
-    const away = new Phaser.Math.Vector2(this.player.x - e.x, this.player.y - e.y).normalize();
-    (this.player.body as Phaser.Physics.Arcade.Body).velocity.add(away.clone().scale(P.knockbackOnHit));
-    (e.body as Phaser.Physics.Arcade.Body).velocity.add(away.clone().scale(-P.knockbackOnHit));
+    const away = new Phaser.Math.Vector2(this.player.x - from.x, this.player.y - from.y).normalize();
+    (this.player.body as Phaser.Physics.Arcade.Body).velocity.add(away.scale(P.knockbackOnHit));
 
     this.player.setTintFill(0xff4d4d);
     this.time.delayedCall(90, () => this.player.clearTint());
@@ -410,10 +597,12 @@ export class GameScene extends Phaser.Scene {
     this.refreshHud();
 
     if (this.health <= 0) this.die();
+    return true;
   }
 
   private die(): void {
     this.dead = true;
+    this.warnings.clear();
     this.physics.world.pause();
     this.burst(this.playerBits, 40, this.player.x, this.player.y);
     this.player.setVisible(false);
@@ -434,24 +623,35 @@ export class GameScene extends Phaser.Scene {
 
   private startNextWave(): void {
     this.wave += 1;
-    this.toSpawn = WV.firstWaveCount + WV.countIncreasePerWave * (this.wave - 1);
+    this.spawnQueue = this.buildWave(this.wave);
     this.waveTransition = false;
     this.refreshHud();
     this.showBanner(`OLEADA ${this.wave}`);
 
     this.time.addEvent({
       delay: WV.spawnIntervalMs,
-      repeat: this.toSpawn - 1,
+      repeat: this.spawnQueue.length - 1,
       callback: () => {
         if (this.dead) return;
-        this.toSpawn -= 1;
-        this.telegraphSpawn();
+        this.telegraphSpawn(this.spawnQueue.pop()!);
       },
     });
   }
 
+  /** Reparte los tipos de la oleada en orden aleatorio; el total no cambia, solo la mezcla. */
+  private buildWave(wave: number): EnemyKind[] {
+    const total = WV.firstWaveCount + WV.countIncreasePerWave * (wave - 1);
+    const specials = (['tank', 'shooter'] as const).flatMap((kind) => {
+      const { firstWave, wavesPerExtra } = WV.specials[kind];
+      const count = wave < firstWave ? 0 : 1 + Math.floor((wave - firstWave) / wavesPerExtra);
+      return Array<EnemyKind>(count).fill(kind);
+    });
+    const fast = Array<EnemyKind>(Math.max(0, total - specials.length)).fill('fast');
+    return Phaser.Utils.Array.Shuffle([...specials, ...fast]);
+  }
+
   private checkWaveCleared(): void {
-    if (this.waveTransition || this.toSpawn > 0 || this.pendingSpawns > 0) return;
+    if (this.waveTransition || this.spawnQueue.length > 0 || this.pendingSpawns > 0) return;
     if (this.enemies.countActive(true) > 0) return;
 
     this.waveTransition = true;
@@ -462,11 +662,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Muestra un aviso en el punto de aparición y crea el enemigo al terminar. */
-  private telegraphSpawn(): void {
-    const { x, y } = this.findSpawnPoint();
+  private telegraphSpawn(kind: EnemyKind): void {
+    const { radius } = ET[kind];
+    const color = C.enemies[kind];
+    const { x, y } = this.findSpawnPoint(radius);
     this.pendingSpawns += 1;
 
-    const marker = this.add.circle(x, y, E.radius * 1.6, C.spawnWarning, 0.15).setStrokeStyle(2, C.spawnWarning).setDepth(1);
+    const marker = this.add.circle(x, y, radius * 1.6, color, 0.15).setStrokeStyle(2, color).setDepth(1);
     marker.setScale(1.6);
     this.tweens.add({
       targets: marker,
@@ -476,25 +678,35 @@ export class GameScene extends Phaser.Scene {
       onComplete: () => {
         marker.destroy();
         this.pendingSpawns -= 1;
-        if (!this.dead) this.spawnEnemy(x, y);
+        if (!this.dead) this.spawnEnemy(kind, x, y);
       },
     });
   }
 
-  private spawnEnemy(x: number, y: number): void {
-    const e = this.physics.add.image(x, y, 'enemy');
+  private spawnEnemy(kind: EnemyKind, x: number, y: number): void {
+    const T = ET[kind];
+    const e = this.physics.add.image(x, y, `enemy-${kind}`);
     this.enemies.add(e);
-    const off = e.width / 2 - E.radius;
-    e.setCircle(E.radius, off, off);
+    const off = e.width / 2 - T.radius;
+    e.setCircle(T.radius, off, off);
     e.setDepth(3);
-    e.setData('side', Math.random() < 0.5 ? -1 : 1);
-    e.setData('hp', E.baseHealth + Math.floor((this.wave - 1) / E.healthEveryNWaves));
+    const state: EnemyState = {
+      kind,
+      hp: Math.floor(T.baseHealth + T.healthPerWave * (this.wave - 1)),
+      side: Math.random() < 0.5 ? -1 : 1,
+      phase: 'move',
+      phaseEndsAt: 0,
+      nextAttackAt: kind === 'shooter' ? this.time.now + this.shooterCooldown() : 0,
+      nextFlipAt: 0,
+      aim: new Phaser.Math.Vector2(),
+    };
+    e.setData('state', state);
     e.setScale(0.2);
     this.tweens.add({ targets: e, scale: 1, duration: 140, ease: 'Back.easeOut' });
   }
 
-  private findSpawnPoint(): { x: number; y: number } {
-    const m = arena.wallThickness + E.radius + 6;
+  private findSpawnPoint(radius: number): { x: number; y: number } {
+    const m = arena.wallThickness + radius + 6;
     for (let i = 0; i < 40; i++) {
       const x = Phaser.Math.Between(m, arena.width - m);
       const y = Phaser.Math.Between(m, arena.height - m);

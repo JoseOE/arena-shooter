@@ -297,8 +297,8 @@ export class Boss {
     this.setState('rest', time + (this.enraged ? B.enragedRestMs : B.restMs));
   }
 
-  private beginWindup(state: State, time: number, ms: number): void {
-    this.windupMs = ms * this.windupScale();
+  private beginWindup(state: State, time: number, ms: number, minMs = 0): void {
+    this.windupMs = Math.max(minMs, ms * this.windupScale());
     this.setState(state, time + this.windupMs);
   }
 
@@ -322,7 +322,7 @@ export class Boss {
     const { player } = this.host;
     this.aim.set(player.x - this.sprite.x, player.y - this.sprite.y).normalize();
     this.chargeDistance = this.freeDistance(this.aim);
-    this.beginWindup('chargeWindup', time, windupMs);
+    this.beginWindup('chargeWindup', time, windupMs, B.charge.minWindupMs);
   }
 
   /** Distancia que puede recorrer antes de chocar con un muro o un pilar. */
@@ -433,7 +433,7 @@ export class Boss {
   /** Cae sobre el jugador; enfurecido, una de cada dos cae hacia donde se dirige. */
   private addMark(time: number): void {
     const { player } = this.host;
-    const delayMs = B.rain.delayMs * this.windupScale();
+    const delayMs = Math.max(B.rain.minDelayMs, B.rain.delayMs * this.windupScale());
     const lead = this.enraged && this.marksLeft % 2 === 0 ? delayMs / 1000 : 0;
     const v = (player.body as Phaser.Physics.Arcade.Body).velocity;
     const m = arena.wallThickness;

@@ -163,10 +163,10 @@ export const BALANCE = {
     pushRadius: 240, // onda al caer y al enfurecerse: empuja sin dañar
     pushSpeed: 520,
     health: 400, // suficiente para ver los tres ataques antes de la segunda fase
-    healthGrowth: 2.2,
+    healthGrowth: 1.8,
     damageGrowth: 1.15,
     windupGrowth: 0.9, // avisos más cortos en cada aparición...
-    minWindupScale: 0.55, // ...pero nunca menos que esto
+    minWindupScale: 0.55, // ...pero nunca menos que esto, ni que los minWindupMs / minDelayMs de cada ataque
     maxRepeats: 4, // tope de embestidas o anillos seguidos
     speed: 70,
     contactDamage: 20,
@@ -176,7 +176,8 @@ export const BALANCE = {
     enrageMs: 1300,
     enragedRestMs: 750,
     enragedWindupScale: 0.8,
-    charge: { windupMs: 900, repeatWindupMs: 650, speed: 640, damage: 30 },
+    // Mínimos: 250 ms de reacción + el tiempo de salir de la zona a velocidad base + un margen.
+    charge: { windupMs: 900, repeatWindupMs: 800, minWindupMs: 620, speed: 640, damage: 30 },
     ring: {
       windupMs: 950,
       repeatWindupMs: 650,
@@ -194,6 +195,7 @@ export const BALANCE = {
       maxMarks: 14,
       intervalMs: 340,
       delayMs: 850,
+      minDelayMs: 700,
       radius: 70,
       damage: 22,
     },

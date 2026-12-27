@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { initAudio } from './audio';
 import { BALANCE } from './config/balance';
 import { GameScene } from './scenes/GameScene';
 import { GameOverScene } from './scenes/GameOverScene';
@@ -19,6 +20,8 @@ const game = new Phaser.Game({
   },
   scene: [GameScene, UpgradeScene, GameOverScene],
 });
+
+game.events.once(Phaser.Core.Events.READY, () => initAudio(game));
 
 // Exponer para depuración/pruebas en consola.
 (window as unknown as { game: Phaser.Game }).game = game;

@@ -8,9 +8,29 @@
       html, body { margin: 0; height: 100%; background: #0b0d12; }
       body { display: flex; align-items: center; justify-content: center; }
       canvas { cursor: crosshair; }
+      #audio {
+        position: fixed; right: 8px; bottom: 4px; display: flex; align-items: center; gap: 6px;
+        opacity: 0.6; color: #e8f6ff;
+      }
+      #audio:hover, #audio:focus-within { opacity: 1; }
+      #audio button { display: flex; padding: 2px; border: 0; background: none; color: inherit; cursor: pointer; }
+      #audio input { width: 90px; margin: 0; accent-color: #4fd1ff; cursor: pointer; }
+      #audio .cross, #audio.muted .waves { display: none; }
+      #audio.muted .cross { display: inline; }
+      #audio.muted input { opacity: 0.4; }
     </style>
   </head>
   <body>
+    <div id="audio">
+      <button type="button" aria-label="Silenciar" aria-pressed="false" title="Silenciar (M)">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M2 7h4l5-4v14l-5-4H2z" fill="currentColor" stroke="none" />
+          <path class="waves" d="M13.5 7a4 4 0 0 1 0 6M16 4.5a8 8 0 0 1 0 11" />
+          <path class="cross" d="M13.5 7.5l5 5M18.5 7.5l-5 5" />
+        </svg>
+      </button>
+      <input type="range" min="0" max="100" aria-label="Volumen" title="Volumen (+ y -)" />
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

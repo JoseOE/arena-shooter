@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { playSfx } from '../audio';
 import { BALANCE } from '../config/balance';
 
 const { arena, boss: B, feel: F, colors: C } = BALANCE;
@@ -97,6 +98,7 @@ export class Boss {
 
   /** Alarma roja, sombra en el suelo y caída desde arriba. No hace daño, solo empuja. */
   private enter(): void {
+    playSfx('bossAlarm');
     const { scene, sprite } = this;
     const x = arena.width * B.spawn[0];
     const y = arena.height * B.spawn[1];
@@ -135,6 +137,7 @@ export class Boss {
 
   /** Onda que empuja al jugador sin dañarlo. */
   private shockwave(): void {
+    playSfx('bossRoar');
     const { x, y } = this.sprite;
     const { player } = this.host;
     const ring = this.scene.add.circle(x, y, B.pushRadius, C.bossAlarm, 0.2).setStrokeStyle(5, 0xffffff).setScale(0.2);
@@ -185,6 +188,7 @@ export class Boss {
   }
 
   private die(): void {
+    playSfx('bossDeath');
     this.health = 0;
     this.marks = [];
     this.host.clearBullets();
@@ -344,6 +348,7 @@ export class Boss {
   }
 
   private launchCharge(time: number): void {
+    playSfx('bossAttack');
     this.sprite.setVelocity(this.aim.x * B.charge.speed, this.aim.y * B.charge.speed);
     this.setState('charging', time + (this.chargeDistance / B.charge.speed) * 1000);
   }
@@ -381,6 +386,7 @@ export class Boss {
   }
 
   private fireRing(time: number): void {
+    playSfx('bossAttack');
     const { x, y } = this.sprite;
     for (const d of this.ringDirections()) {
       this.host.fireBullet(x + d.x * B.radius, y + d.y * B.radius, d, B.ring.bulletSpeed, this.scaled(B.ring.damage));
@@ -436,6 +442,7 @@ export class Boss {
   }
 
   private explodeMark(m: RainMark): void {
+    playSfx('bossAttack');
     const blast = this.scene.add.circle(m.x, m.y, B.rain.radius, C.bossAlarm, 0.5).setStrokeStyle(4, 0xffffff).setDepth(2);
     this.scene.tweens.add({ targets: blast, scale: 1.1, alpha: 0, duration: 240, onComplete: () => blast.destroy() });
     this.scene.cameras.main.shake(F.killShake.durationMs, F.killShake.intensity);

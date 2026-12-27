@@ -236,6 +236,99 @@ export const BALANCE = {
     dashTrailMs: 220, // duración de cada silueta de la estela
   },
 
+  /**
+   * Sonido. Los volúmenes van de 0 a 1 y se multiplican por el volumen general del jugador.
+   * Cada efecto suma capas: un tono o ruido que barre de `from` a `to` Hz durante `ms`.
+   */
+  audio: {
+    musicUrl: 'audio/musica.mp3', // dentro de public/; es opcional
+    defaultVolume: 0.7,
+    volumeStep: 0.1, // teclas + y -
+    musicVolume: 0.35,
+    sfxVolume: 0.5,
+    pitchVariation: 0.08, // tono aleatorio +/- 8%
+    sfx: {
+      // minGapMs: tiempo mínimo entre dos sonidos iguales, para que no se amontonen.
+      shoot: {
+        minGapMs: 40,
+        layers: [
+          { wave: 'square', from: 880, to: 220, ms: 80, gain: 0.16 },
+          { wave: 'noise', from: 5000, to: 900, ms: 50, gain: 0.18 },
+        ],
+      },
+      hit: {
+        minGapMs: 45,
+        layers: [
+          { wave: 'triangle', from: 420, to: 160, ms: 70, gain: 0.4 },
+          { wave: 'noise', from: 2600, to: 700, ms: 45, gain: 0.25 },
+        ],
+      },
+      enemyDeath: {
+        minGapMs: 50,
+        layers: [
+          { wave: 'sawtooth', from: 340, to: 50, ms: 230, gain: 0.3 },
+          { wave: 'noise', from: 3200, to: 200, ms: 260, gain: 0.5 },
+        ],
+      },
+      playerHurt: {
+        minGapMs: 100,
+        layers: [
+          { wave: 'square', from: 220, to: 70, ms: 260, gain: 0.35 },
+          { wave: 'noise', from: 1400, to: 200, ms: 200, gain: 0.5 },
+        ],
+      },
+      playerDeath: {
+        minGapMs: 0,
+        layers: [
+          { wave: 'sawtooth', from: 440, to: 35, ms: 1000, gain: 0.45 },
+          { wave: 'noise', from: 4000, to: 80, ms: 900, gain: 0.6 },
+        ],
+      },
+      upgrade: {
+        minGapMs: 0,
+        layers: [
+          { wave: 'triangle', from: 523, to: 523, ms: 160, gain: 0.4 },
+          { wave: 'triangle', from: 659, to: 659, ms: 160, gain: 0.4, delayMs: 80 },
+          { wave: 'triangle', from: 784, to: 784, ms: 160, gain: 0.4, delayMs: 160 },
+          { wave: 'triangle', from: 1047, to: 1047, ms: 380, gain: 0.45, delayMs: 240 },
+        ],
+      },
+      /** Tres toques, a la par de la alarma roja de la entrada (boss.entranceMs / 3). */
+      bossAlarm: {
+        minGapMs: 0,
+        layers: [
+          { wave: 'sawtooth', from: 196, to: 294, ms: 520, gain: 0.32 },
+          { wave: 'sawtooth', from: 196, to: 294, ms: 520, gain: 0.32, delayMs: 800 },
+          { wave: 'sawtooth', from: 196, to: 294, ms: 520, gain: 0.32, delayMs: 1600 },
+        ],
+      },
+      /** Al caer y al enfurecerse. */
+      bossRoar: {
+        minGapMs: 0,
+        layers: [
+          { wave: 'sawtooth', from: 130, to: 38, ms: 800, gain: 0.55 },
+          { wave: 'square', from: 87, to: 30, ms: 700, gain: 0.3 },
+          { wave: 'noise', from: 1800, to: 60, ms: 700, gain: 0.8 },
+        ],
+      },
+      bossAttack: {
+        minGapMs: 80,
+        layers: [
+          { wave: 'sawtooth', from: 170, to: 55, ms: 260, gain: 0.35 },
+          { wave: 'noise', from: 1500, to: 150, ms: 240, gain: 0.45 },
+        ],
+      },
+      bossDeath: {
+        minGapMs: 0,
+        layers: [
+          { wave: 'sawtooth', from: 330, to: 28, ms: 1500, gain: 0.5 },
+          { wave: 'noise', from: 900, to: 300, ms: 1050, gain: 0.4 },
+          { wave: 'noise', from: 5000, to: 50, ms: 1100, gain: 0.9, delayMs: 1150 },
+        ],
+      },
+    },
+  },
+
   colors: {
     background: 0x10131a,
     floorGrid: 0x1a1f2b,

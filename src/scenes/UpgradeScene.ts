@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { playSfx } from '../audio';
 import { BALANCE } from '../config/balance';
 import type { Upgrade, UpgradeLevels } from '../upgrades';
 
@@ -34,6 +35,7 @@ export class UpgradeScene extends Phaser.Scene {
       ready = false;
       this.scene.stop();
       this.scene.resume('Game');
+      playSfx('upgrade');
       onPick(upgrade);
     };
 

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { playSfx } from '../audio';
 import { BALANCE } from '../config/balance';
 import { Boss } from '../entities/Boss';
 import { createStats, rollUpgrades, type PlayerStats, type Upgrade, type UpgradeLevels } from '../upgrades';
@@ -526,6 +527,7 @@ export class GameScene extends Phaser.Scene {
 
   private shoot(time: number): void {
     this.lastShotAt = time;
+    playSfx('shoot');
     const angle = this.player.rotation + Phaser.Math.DegToRad(Phaser.Math.FloatBetween(-W.spreadDeg, W.spreadDeg));
     const mx = this.player.x + Math.cos(this.player.rotation) * W.muzzleOffset;
     const my = this.player.y + Math.sin(this.player.rotation) * W.muzzleOffset;
@@ -611,6 +613,7 @@ export class GameScene extends Phaser.Scene {
     const { x, y } = b;
     if (!this.registerHit(b, boss.sprite)) return;
     this.burst(this.sparks, F.hitParticles, x, y);
+    playSfx('hit');
     boss.takeDamage(this.stats.bulletDamage);
   }
 
@@ -641,6 +644,7 @@ export class GameScene extends Phaser.Scene {
       return true;
     }
 
+    playSfx('hit');
     // Destello blanco.
     e.setTintFill(0xffffff);
     this.time.delayedCall(F.hitFlashMs, () => e.active && e.clearTint());
@@ -649,6 +653,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private killEnemy(e: Img): void {
+    playSfx('enemyDeath');
     const { x, y } = e;
     const { kind } = stateOf(e);
     e.destroy();
@@ -769,10 +774,12 @@ export class GameScene extends Phaser.Scene {
     this.refreshHud();
 
     if (this.health <= 0) this.die();
+    else playSfx('playerHurt');
     return true;
   }
 
   private die(): void {
+    playSfx('playerDeath');
     this.dead = true;
     this.warnings.clear();
     this.physics.world.pause();

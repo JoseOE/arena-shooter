@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { playSfx } from '../audio';
 import { BALANCE } from '../config/balance';
+import { textStyle } from '../ui';
 
 const { arena, boss: B, feel: F, colors: C } = BALANCE;
 
@@ -12,6 +13,8 @@ const ATTACK_ORDER: readonly AttackName[] = ['charge', 'ring', 'rain'];
 
 /** Lo que el jefe necesita de la escena. */
 export interface BossHost {
+  /** Reloj de la partida: se detiene con la pausa. */
+  now(): number;
   player: Phaser.Physics.Arcade.Image;
   pillars: readonly Phaser.Geom.Rectangle[];
   /** Se borra en cada frame antes de actualizar al jefe. */
@@ -82,12 +85,8 @@ export class Boss {
 
     this.bar = scene.add.graphics().setDepth(20);
     this.label = scene.add
-      .text(arena.width / 2, arena.height - arena.wallThickness - 40, `COLOSO  NIVEL ${appearance}`, {
-        fontFamily: 'monospace',
-        fontSize: '16px',
-        fontStyle: 'bold',
-        color: '#e8f6ff',
-      })
+      .text(arena.width / 2, arena.height - arena.wallThickness - 40, `COLOSO  NIVEL ${appearance}`, textStyle(16))
+      .setFontStyle('bold')
       .setOrigin(0.5)
       .setDepth(20);
 
@@ -130,7 +129,7 @@ export class Boss {
         shadow.destroy();
         sprite.enableBody(true, x, y, true, true);
         this.shockwave();
-        this.setState('rest', scene.time.now + B.restMs);
+        this.setState('rest', this.host.now() + B.restMs);
       },
     });
   }
@@ -168,7 +167,7 @@ export class Boss {
     }
 
     // Destello espaciado: con mucha cadencia el jefe quedaría blanco todo el tiempo.
-    const now = this.scene.time.now;
+    const now = this.host.now();
     if (now - this.lastFlashAt < F.hitFlashMs * 3) return;
     this.lastFlashAt = now;
     this.sprite.setTintFill(0xffffff);
@@ -184,7 +183,7 @@ export class Boss {
     this.sprite.setVelocity(0, 0).clearTint().setTexture('boss-enraged');
     this.scene.tweens.add({ targets: this.sprite, scale: 1.2, duration: B.enrageMs / 6, yoyo: true, repeat: 2 });
     this.shockwave();
-    this.setState('enraging', this.scene.time.now + B.enrageMs);
+    this.setState('enraging', this.host.now() + B.enrageMs);
   }
 
   private die(): void {
@@ -468,6 +467,6 @@ export class Boss {
     g.fillStyle(this.enraged ? C.bossEnraged : C.bossBar).fillRect(x, y, w * pct, h);
     // Marca del punto en que se enfurece.
     g.fillStyle(0xffffff, 0.8).fillRect(x + w * B.enrageAt - 1, y, 2, h);
-    g.lineStyle(2, 0xe8f6ff, 0.8).strokeRect(x, y, w, h);
+    g.lineStyle(2, C.text, 0.8).strokeRect(x, y, w, h);
   }
 }

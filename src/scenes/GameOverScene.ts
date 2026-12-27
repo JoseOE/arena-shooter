@@ -1,37 +1,49 @@
 import Phaser from 'phaser';
 import { BALANCE } from '../config/balance';
+import { getBestScore, saveScore } from '../storage';
+import { addArenaBackdrop, addMenu, addPanel, addText, addTitle, formatTime } from '../ui';
 
-const BEST_KEY = 'arena-shooter-best';
+const { arena, colors: C } = BALANCE;
+
+export interface GameResult {
+  score: number;
+  wave: number;
+  kills: number;
+  /** Tiempo jugado, sin contar pausas ni la elección de mejoras. */
+  timeMs: number;
+}
 
 export class GameOverScene extends Phaser.Scene {
   constructor() {
     super('GameOver');
   }
 
-  create(data: { score: number; wave: number }): void {
-    const { width, height } = BALANCE.arena;
-    const best = Math.max(data.score, Number(localStorage.getItem(BEST_KEY) ?? 0));
-    localStorage.setItem(BEST_KEY, String(best));
+  create({ score, wave, kills, timeMs }: GameResult): void {
+    const x = arena.width / 2;
+    const isRecord = saveScore(score);
 
     this.cameras.main.fadeIn(250);
-    const style = { fontFamily: 'monospace', color: '#e8f6ff' };
+    addArenaBackdrop(this);
+    addTitle(this, 105, 'GAME OVER', 64, C.enemies.fast);
+    addText(this, x, 165, isRecord ? '¡NUEVO RÉCORD!' : `MEJOR PUNTAJE  ${getBestScore()}`, 22, C.bullet);
 
-    this.add.text(width / 2, height / 2 - 110, 'GAME OVER', { ...style, fontSize: '64px', fontStyle: 'bold', color: '#ff4d6d' }).setOrigin(0.5);
-    this.add.text(width / 2, height / 2 - 20, `PUNTOS  ${data.score}`, { ...style, fontSize: '28px' }).setOrigin(0.5);
-    this.add.text(width / 2, height / 2 + 20, `OLEADA  ${data.wave}`, { ...style, fontSize: '22px' }).setOrigin(0.5);
-    this.add.text(width / 2, height / 2 + 55, `MEJOR   ${best}`, { ...style, fontSize: '22px', color: '#fff27a' }).setOrigin(0.5);
-
-    const prompt = this.add
-      .text(width / 2, height / 2 + 130, 'Clic o ESPACIO para reiniciar', { ...style, fontSize: '20px' })
-      .setOrigin(0.5)
-      .setAlpha(0);
-
-    // Breve espera para que un clic mantenido no reinicie al instante.
-    this.time.delayedCall(500, () => {
-      this.tweens.add({ targets: prompt, alpha: 1, duration: 400, yoyo: true, repeat: -1, hold: 400 });
-      const restart = () => this.scene.start('Game');
-      this.input.once('pointerdown', restart);
-      this.input.keyboard?.once('keydown-SPACE', restart);
+    const rows: Array<[string, string]> = [
+      ['Puntos', String(score)],
+      ['Oleada', String(wave)],
+      ['Enemigos eliminados', String(kills)],
+      ['Tiempo', formatTime(timeMs)],
+    ];
+    const panel = { width: 440, height: 190, y: 295 };
+    addPanel(this, x, panel.y, panel.width, panel.height, C.player);
+    rows.forEach(([label, value], i) => {
+      const y = panel.y + (i - (rows.length - 1) / 2) * 42;
+      addText(this, x - panel.width / 2 + 28, y, label, 20).setOrigin(0, 0.5);
+      addText(this, x + panel.width / 2 - 28, y, value, 22, C.bullet).setOrigin(1, 0.5);
     });
+
+    addMenu(this, 445, [
+      { label: 'Reintentar', action: () => this.scene.start('Game') },
+      { label: 'Menú principal', action: () => this.scene.start('Menu') },
+    ]);
   }
 }

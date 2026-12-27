@@ -3,6 +3,9 @@ import { initAudio } from './audio';
 import { BALANCE } from './config/balance';
 import { GameScene } from './scenes/GameScene';
 import { GameOverScene } from './scenes/GameOverScene';
+import { MenuScene } from './scenes/MenuScene';
+import { OptionsScene } from './scenes/OptionsScene';
+import { PauseScene } from './scenes/PauseScene';
 import { UpgradeScene } from './scenes/UpgradeScene';
 
 const game = new Phaser.Game({
@@ -18,7 +21,8 @@ const game = new Phaser.Game({
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [GameScene, UpgradeScene, GameOverScene],
+  // La primera es la que arranca; las demás se dibujan en este orden, de abajo hacia arriba.
+  scene: [MenuScene, GameScene, UpgradeScene, PauseScene, OptionsScene, GameOverScene],
 });
 
 game.events.once(Phaser.Core.Events.READY, () => initAudio(game));

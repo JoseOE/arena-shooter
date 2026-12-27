@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import { playSfx } from '../audio';
 import { BALANCE } from '../config/balance';
+import { addOverlay, addPanel, addText, addTitle, setPanelActive } from '../ui';
 import type { Upgrade, UpgradeLevels } from '../upgrades';
 
-const { arena, upgrades: U, colors: C } = BALANCE;
+const { arena, upgrades: U } = BALANCE;
 
 export interface UpgradeSceneData {
   options: Upgrade[];
@@ -21,11 +22,9 @@ export class UpgradeScene extends Phaser.Scene {
 
   create({ options, levels, onPick }: UpgradeSceneData): void {
     const { width, height } = arena;
-    const style = { fontFamily: 'monospace', color: '#e8f6ff', align: 'center' };
-
-    this.add.rectangle(width / 2, height / 2, width, height, C.background, 0.8);
-    this.add.text(width / 2, 110, 'ELIGE UNA MEJORA', { ...style, fontSize: '40px', fontStyle: 'bold' }).setOrigin(0.5);
-    this.add.text(width / 2, height - 95, 'Clic o teclas 1, 2, 3', { ...style, fontSize: '18px' }).setOrigin(0.5);
+    addOverlay(this);
+    addTitle(this, 110, 'ELIGE UNA MEJORA');
+    addText(this, width / 2, height - 95, 'Clic o teclas 1, 2, 3', 16);
 
     // Breve espera para no elegir sin querer por venir disparando.
     let ready = false;
@@ -42,36 +41,25 @@ export class UpgradeScene extends Phaser.Scene {
     const step = CARD.width + CARD.gap;
     options.forEach((upgrade, i) => {
       const x = width / 2 + (i - (options.length - 1) / 2) * step;
-      const card = this.createCard(x, height / 2, i + 1, upgrade, levels[upgrade.id] ?? 0, style);
+      const card = this.createCard(x, height / 2, i + 1, upgrade, levels[upgrade.id] ?? 0);
       card.on('pointerdown', () => pick(upgrade));
       this.input.keyboard?.on(`keydown-${['ONE', 'TWO', 'THREE'][i]}`, () => pick(upgrade));
     });
   }
 
-  private createCard(
-    x: number,
-    y: number,
-    key: number,
-    upgrade: Upgrade,
-    level: number,
-    style: Phaser.Types.GameObjects.Text.TextStyle,
-  ): Phaser.GameObjects.Rectangle {
+  private createCard(x: number, y: number, key: number, upgrade: Upgrade, level: number): Phaser.GameObjects.Rectangle {
+    const { color, name, description } = upgrade;
     const top = y - CARD.height / 2;
-    const color = Phaser.Display.Color.IntegerToColor(upgrade.color).rgba;
-    const wordWrap = { width: CARD.width - 32 };
+    const wrap = CARD.width - 32;
 
-    const card = this.add.rectangle(x, y, CARD.width, CARD.height, C.floorGrid).setStrokeStyle(2, upgrade.color);
-    this.add.text(x, top + 34, String(key), { ...style, fontSize: '26px', fontStyle: 'bold', color }).setOrigin(0.5);
-    this.add
-      .text(x, top + 84, upgrade.name, { ...style, fontSize: '21px', fontStyle: 'bold', wordWrap })
-      .setOrigin(0.5);
-    this.add.text(x, top + 116, upgrade.description, { ...style, fontSize: '16px', wordWrap }).setOrigin(0.5, 0);
-    const levelText = level === 0 ? 'NUEVA' : `NIVEL ${level} > ${level + 1}`;
-    this.add.text(x, y + CARD.height / 2 - 26, levelText, { ...style, fontSize: '16px', color }).setOrigin(0.5);
+    const card = addPanel(this, x, y, CARD.width, CARD.height, color).setInteractive();
+    addText(this, x, top + 34, String(key), 26, color).setFontStyle('bold');
+    addText(this, x, top + 84, name, 21).setFontStyle('bold').setWordWrapWidth(wrap);
+    addText(this, x, top + 116, description, 16).setOrigin(0.5, 0).setWordWrapWidth(wrap);
+    addText(this, x, y + CARD.height / 2 - 26, level === 0 ? 'NUEVA' : `NIVEL ${level} > ${level + 1}`, 16, color);
 
-    card.setInteractive();
-    card.on('pointerover', () => card.setFillStyle(C.wall).setStrokeStyle(4, upgrade.color));
-    card.on('pointerout', () => card.setFillStyle(C.floorGrid).setStrokeStyle(2, upgrade.color));
+    card.on('pointerover', () => setPanelActive(card, true, color));
+    card.on('pointerout', () => setPanelActive(card, false, color));
     return card;
   }
 }

@@ -3,6 +3,9 @@ import { playSfx } from '../audio';
 import { BALANCE } from '../config/balance';
 import { Boss } from '../entities/Boss';
 import { createStats, rollUpgrades, type PlayerStats, type Upgrade, type UpgradeLevels } from '../upgrades';
+import { isShakeOn } from '../storage';
+import { onEscape, textStyle } from '../ui';
+import type { GameResult } from './GameOverScene';
 import type { UpgradeSceneData } from './UpgradeScene';
 
 const { arena, player: P, weapon: W, upgrades: U, enemy: E, enemyTypes: ET, boss: B, waves: WV, feel: F, sprites: SP, colors: C } = BALANCE;
@@ -58,6 +61,9 @@ export class GameScene extends Phaser.Scene {
   };
 
   // Estado (se reinicia en create, ya que la escena se reutiliza al reiniciar)
+  /** Milisegundos jugados. Es el reloj de la partida: a diferencia de this.time.now, se detiene con la pausa. */
+  private clock = 0;
+  private kills = 0;
   private stats: PlayerStats = createStats();
   private levels: UpgradeLevels = {};
   private dashUntil = 0;
@@ -77,14 +83,10 @@ export class GameScene extends Phaser.Scene {
     super('Game');
   }
 
-  preload(): void {
-    const files = [SP.floorFile, SP.player.file, SP.boss.file, ...ENEMY_KINDS.map((kind) => SP.enemies[kind].file)];
-    for (const file of files) {
-      if (!this.textures.exists(file)) this.load.image(file, `sprites/${file}.png`);
-    }
-  }
 
   create(): void {
+    this.clock = 0;
+    this.kills = 0;
     this.stats = createStats();
     this.levels = {};
     this.dashUntil = 0;
@@ -115,7 +117,10 @@ export class GameScene extends Phaser.Scene {
     this.startNextWave();
   }
 
-  update(time: number, delta: number): void {
+  update(_time: number, delta: number): void {
+    if (!isShakeOn()) this.cameras.main.shakeEffect.reset();
+    if (!this.dead) this.clock += delta;
+    const time = this.clock;
     // Hit-stop: congelar la física unos milisegundos para dar peso a los golpes.
     if (this.physics.world.isPaused) {
       if (time < this.hitStopUntil || this.dead) return;
@@ -302,7 +307,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private createHud(): void {
-    const style = { fontFamily: 'monospace', fontSize: '20px', color: '#e8f6ff' };
+    const style = textStyle(20);
     const t = arena.wallThickness;
     this.hud = {
       score: this.add.text(t + 12, t + 8, '', style).setDepth(20),
@@ -328,6 +333,20 @@ export class GameScene extends Phaser.Scene {
       dash: Phaser.Input.Keyboard.KeyCodes.SPACE,
     }) as GameScene['keys'];
     this.input.mouse?.disableContextMenu();
+    onEscape(this, () => this.pauseGame());
+    this.events.off(Phaser.Scenes.Events.RESUME, this.onResume, this);
+    this.events.on(Phaser.Scenes.Events.RESUME, this.onResume, this);
+  }
+
+  private pauseGame(): void {
+    if (this.dead) return;
+    this.scene.pause();
+    this.scene.launch('Pause');
+  }
+
+  /** En pausa no llegan los eventos de soltar tecla: evita que alguna quede "pegada". */
+  private onResume(): void {
+    this.input.keyboard?.resetKeys();
   }
 
   private setupCollisions(): void {
@@ -611,7 +630,7 @@ export class GameScene extends Phaser.Scene {
     body.updateCenter();
 
     b.setData('bounces', bounces - 1);
-    b.setData('dieAt', this.time.now + W.bulletLifetimeMs);
+    b.setData('dieAt', this.clock + W.bulletLifetimeMs);
     (b.getData('hit') as Set<Img>).clear();
     this.burst(this.sparks, F.wallSparkParticles, b.x, b.y, Phaser.Math.RadToDeg(v.angle()), 70);
   }
@@ -673,6 +692,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private killEnemy(e: Img): void {
+    this.kills += 1;
     playSfx('enemyDeath');
     const { x, y } = e;
     const { kind } = stateOf(e);
@@ -778,10 +798,10 @@ export class GameScene extends Phaser.Scene {
 
   /** Daña y empuja al jugador lejos de `from`. Devuelve false si era invulnerable. */
   private hurtPlayer(damage: number, from: { x: number; y: number }): boolean {
-    if (this.dead || this.time.now < this.invulnerableUntil) return false;
+    if (this.dead || this.clock < this.invulnerableUntil) return false;
 
     this.health = Math.max(0, this.health - damage);
-    this.invulnerableUntil = this.time.now + P.invulnerableMs;
+    this.invulnerableUntil = this.clock + P.invulnerableMs;
 
     const away = new Phaser.Math.Vector2(this.player.x - from.x, this.player.y - from.y).normalize();
     (this.player.body as Phaser.Physics.Arcade.Body).velocity.add(away.scale(P.knockbackOnHit));
@@ -806,10 +826,11 @@ export class GameScene extends Phaser.Scene {
     this.burst(this.playerBits, 40, this.player.x, this.player.y);
     this.player.setVisible(false);
     this.cameras.main.shake(400, 0.02);
+    const result: GameResult = { score: this.score, wave: this.wave, kills: this.kills, timeMs: this.clock };
     this.time.delayedCall(900, () => {
       this.cameras.main.fadeOut(300);
       this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () =>
-        this.scene.start('GameOver', { score: this.score, wave: this.wave }),
+        this.scene.start('GameOver', result),
       );
     });
   }
@@ -847,6 +868,7 @@ export class GameScene extends Phaser.Scene {
     const boss = new Boss(
       this,
       {
+        now: () => this.clock,
         player: this.player,
         pillars: PILLAR_RECTS,
         warnings: this.warnings,
@@ -857,6 +879,7 @@ export class GameScene extends Phaser.Scene {
         burst: (count, x, y) => this.burst(this.sparks, count, x, y),
         onDefeated: (x, y) => {
           this.boss = undefined;
+          this.kills += 1;
           this.addScore(B.scoreValue * appearance, x, y);
         },
       },
@@ -899,8 +922,6 @@ export class GameScene extends Phaser.Scene {
       options: rollUpgrades(this.levels),
       levels: this.levels,
       onPick: (upgrade) => {
-        // En pausa no llegan los eventos de soltar tecla: evita que alguna quede "pegada".
-        this.input.keyboard?.resetKeys();
         this.applyUpgrade(upgrade);
         this.startNextWave();
       },
@@ -951,7 +972,7 @@ export class GameScene extends Phaser.Scene {
       side: Math.random() < 0.5 ? -1 : 1,
       phase: 'move',
       phaseEndsAt: 0,
-      nextAttackAt: kind === 'shooter' ? this.time.now + this.shooterCooldown() : 0,
+      nextAttackAt: kind === 'shooter' ? this.clock + this.shooterCooldown() : 0,
       nextFlipAt: 0,
       aim: new Phaser.Math.Vector2(),
     };
@@ -996,7 +1017,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private hitStop(ms: number): void {
-    this.hitStopUntil = this.time.now + ms;
+    this.hitStopUntil = this.clock + ms;
     this.physics.world.pause();
   }
 
@@ -1006,7 +1027,7 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: this.hud.score, scale: 1.25, duration: 60, yoyo: true });
     if (x !== undefined && y !== undefined) {
       const t = this.add
-        .text(x, y, `+${points}`, { fontFamily: 'monospace', fontSize: '16px', color: '#fff27a' })
+        .text(x, y, `+${points}`, textStyle(16, C.bullet))
         .setOrigin(0.5)
         .setDepth(15);
       this.tweens.add({ targets: t, y: y - 30, alpha: 0, duration: 550, onComplete: () => t.destroy() });
@@ -1040,6 +1061,6 @@ export class GameScene extends Phaser.Scene {
     const pct = this.health / this.stats.maxHealth;
     g.fillStyle(C.hpBarBg).fillRect(x, y, w, h);
     g.fillStyle(pct > 0.3 ? C.hpBar : C.hpBarLow).fillRect(x, y, w * pct, h);
-    g.lineStyle(2, 0xe8f6ff, 0.8).strokeRect(x, y, w, h);
+    g.lineStyle(2, C.text, 0.8).strokeRect(x, y, w, h);
   }
 }

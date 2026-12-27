@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { BALANCE } from './config/balance';
+import { readStorage, writeStorage } from './storage';
 
 const { audio: A } = BALANCE;
 
@@ -119,9 +120,14 @@ async function startMusic(ctx: AudioContext, destination: AudioNode): Promise<vo
 
 // ---------------------------------------------------------------- volumen y silencio
 
+/** Ajustes actuales; para cambiarlos, usar las funciones de abajo. */
+export const audioSettings = loadSettings();
+/** Aplica y guarda los ajustes. Se define al iniciar el audio. */
+let applySettings = (): void => {};
+
 function loadSettings(): { volume: number; muted: boolean } {
   try {
-    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}');
+    const saved = JSON.parse(readStorage(SETTINGS_KEY) ?? '{}');
     const volume = Number(saved.volume ?? A.defaultVolume);
     return { volume: Number.isFinite(volume) ? Phaser.Math.Clamp(volume, 0, 1) : A.defaultVolume, muted: saved.muted === true };
   } catch {
@@ -129,29 +135,35 @@ function loadSettings(): { volume: number; muted: boolean } {
   }
 }
 
+export function toggleMute(): void {
+  audioSettings.muted = !audioSettings.muted;
+  applySettings();
+}
+
+function setVolume(volume: number): void {
+  audioSettings.volume = Phaser.Math.Clamp(volume, 0, 1);
+  audioSettings.muted = false;
+  applySettings();
+}
+
+export function changeVolume(direction: -1 | 1): void {
+  setVolume(audioSettings.volume + direction * A.volumeStep);
+}
+
 /** Botón y deslizador de index.html, más las teclas M, + y -. */
 function setupControls(sound: Phaser.Game['sound']): void {
   const panel = document.querySelector<HTMLElement>('#audio')!;
   const button = panel.querySelector('button')!;
   const slider = panel.querySelector('input')!;
-  const settings = loadSettings();
 
-  const apply = () => {
-    sound.volume = settings.volume;
-    sound.mute = settings.muted;
-    slider.value = String(Math.round(settings.volume * 100));
-    panel.classList.toggle('muted', settings.muted);
-    button.setAttribute('aria-pressed', String(settings.muted));
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-  };
-  const toggleMute = () => {
-    settings.muted = !settings.muted;
-    apply();
-  };
-  const setVolume = (volume: number) => {
-    settings.volume = Phaser.Math.Clamp(volume, 0, 1);
-    settings.muted = false;
-    apply();
+  applySettings = () => {
+    const { volume, muted } = audioSettings;
+    sound.volume = volume;
+    sound.mute = muted;
+    slider.value = String(Math.round(volume * 100));
+    panel.classList.toggle('muted', muted);
+    button.setAttribute('aria-pressed', String(muted));
+    writeStorage(SETTINGS_KEY, JSON.stringify(audioSettings));
   };
 
   // Que usar el control no cuente como clic de disparo ni se quede con el teclado.
@@ -166,8 +178,8 @@ function setupControls(sound: Phaser.Game['sound']): void {
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyM' && !e.repeat) toggleMute();
-    else if (e.key === '+') setVolume(settings.volume + A.volumeStep);
-    else if (e.key === '-') setVolume(settings.volume - A.volumeStep);
+    else if (e.key === '+') changeVolume(1);
+    else if (e.key === '-') changeVolume(-1);
   });
-  apply();
+  applySettings();
 }

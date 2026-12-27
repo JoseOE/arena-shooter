@@ -344,9 +344,17 @@ export const BALANCE = {
     },
   },
 
+  /** Menús y pantallas. */
+  ui: {
+    inputDelayMs: 300, // espera antes de aceptar una elección
+    overlayAlpha: 0.8, // velo sobre la partida en pausa y fondo de los menús
+    button: { width: 360, height: 48, gap: 14 },
+  },
+
   colors: {
     background: 0x10131a,
-    floorGrid: 0x1a1f2b,
+    panel: 0x1a1f2b,
+    text: 0xe8f6ff,
     wall: 0x3a4257,
     player: 0x4fd1ff,
     bullet: 0xfff27a,

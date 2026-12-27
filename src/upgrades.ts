@@ -105,7 +105,7 @@ export const UPGRADES: readonly Upgrade[] = [
   {
     id: 'lifesteal',
     name: 'Robo de vida',
-    description: `Recuperas +${U.healPerKill} de vida por cada enemigo eliminado`,
+    description: `Recuperas +${U.healPerKill} de vida por enemigo eliminado, y poco a poco al herir al jefe`,
     color: C.hpBar,
     apply: (s) => (s.healPerKill += U.healPerKill),
   },

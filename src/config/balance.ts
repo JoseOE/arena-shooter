@@ -69,13 +69,14 @@ export const BALANCE = {
     explosionRadiusExtra: 20, // niveles siguientes
     explosionDamage: 1,
     explosionDelayMs: 70, // hace visible la reacción en cadena
-    speedMultiplier: 1.12,
+    speedMultiplier: 1.15,
     dashSpeed: 900,
     dashMs: 150, // también es el tiempo de invulnerabilidad
-    dashCooldownMs: 1600,
+    dashCooldownMs: 1400,
     dashCooldownMultiplier: 0.75,
-    healPerKill: 2,
-    maxHealth: 25,
+    healPerKill: 3,
+    bossHealPerDamage: 0.025, // el robo de vida cura healPerKill × esto por cada punto de daño al jefe
+    maxHealth: 35,
   },
 
   /** Valores comunes a todos los enemigos. */

@@ -151,8 +151,9 @@ export class Boss {
     (player.body as Phaser.Physics.Arcade.Body).velocity.add(away.normalize().scale(B.pushSpeed));
   }
 
-  takeDamage(amount: number): void {
-    if (this.state === 'entering' || this.state === 'enraging' || this.state === 'dying') return;
+  /** Devuelve false si es inmune en este momento. */
+  takeDamage(amount: number): boolean {
+    if (this.state === 'entering' || this.state === 'enraging' || this.state === 'dying') return false;
     const half = this.maxHealth * B.enrageAt;
     this.health -= amount;
 
@@ -160,19 +161,20 @@ export class Boss {
       // No bajar de la mitad: así la segunda fase nunca se salta por exceso de daño.
       this.health = half;
       this.enrage();
-      return;
+      return true;
     }
     if (this.health <= 0) {
       this.die();
-      return;
+      return true;
     }
 
     // Destello espaciado: con mucha cadencia el jefe quedaría blanco todo el tiempo.
     const now = this.host.now();
-    if (now - this.lastFlashAt < F.hitFlashMs * 3) return;
+    if (now - this.lastFlashAt < F.hitFlashMs * 3) return true;
     this.lastFlashAt = now;
     this.sprite.setTintFill(0xffffff);
     this.scene.time.delayedCall(F.hitFlashMs, () => this.sprite.active && this.sprite.clearTint());
+    return true;
   }
 
   /** A mitad de vida: interrumpe su ataque, ruge (invulnerable) y cambia de aspecto. */

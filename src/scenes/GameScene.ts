@@ -658,7 +658,8 @@ export class GameScene extends Phaser.Scene {
     if (!this.registerHit(b, boss.sprite)) return;
     this.burst(this.sparks, F.hitParticles, x, y);
     playSfx('hit');
-    boss.takeDamage(b.getData('damage') as number);
+    const damage = b.getData('damage') as number;
+    if (boss.takeDamage(damage)) this.heal(this.stats.healPerKill * U.bossHealPerDamage * damage);
   }
 
   /** Gasta la bala o una perforación. Devuelve false si este impacto no cuenta. */

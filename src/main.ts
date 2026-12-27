@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BALANCE } from './config/balance';
 import { GameScene } from './scenes/GameScene';
 import { GameOverScene } from './scenes/GameOverScene';
+import { UpgradeScene } from './scenes/UpgradeScene';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -16,7 +17,7 @@ const game = new Phaser.Game({
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [GameScene, GameOverScene],
+  scene: [GameScene, UpgradeScene, GameOverScene],
 });
 
 // Exponer para depuración/pruebas en consola.

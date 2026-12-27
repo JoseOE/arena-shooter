@@ -35,7 +35,46 @@ export const BALANCE = {
     spreadDeg: 4, // dispersión aleatoria +/- grados
     recoil: 60, // empujón hacia atrás del jugador por disparo
     muzzleOffset: 22, // distancia del centro del jugador al cañón
-    maxBullets: 60,
+    maxBullets: 400, // margen para disparo múltiple + cadencia + rebotes
+  },
+
+  /**
+   * Mejoras entre oleadas. Cada valor es lo que aporta un nivel; los niveles se acumulan.
+   * Los textos y cómo se aplica cada una están en src/upgrades.ts.
+   */
+  upgrades: {
+    optionsPerWave: 3, // la pantalla de elección admite hasta 3
+    inputDelayMs: 400, // espera antes de aceptar la elección
+    /** Niveles máximos. Al menos 3 mejoras deben ser ilimitadas para que siempre haya opciones. */
+    maxStacks: {
+      multishot: 3,
+      bounce: 4,
+      pierce: 4,
+      fireRate: 4,
+      damage: Infinity,
+      explosion: 4,
+      speed: 4,
+      dash: 4,
+      lifesteal: Infinity,
+      maxHealth: Infinity,
+    },
+    multishotBullets: 2,
+    multishotAngleDeg: 9, // separación entre balas del abanico
+    bounces: 1,
+    pierces: 1,
+    fireRateMultiplier: 0.8,
+    damage: 0.5,
+    explosionRadius: 75, // primer nivel
+    explosionRadiusExtra: 20, // niveles siguientes
+    explosionDamage: 1,
+    explosionDelayMs: 70, // hace visible la reacción en cadena
+    speedMultiplier: 1.12,
+    dashSpeed: 900,
+    dashMs: 150, // también es el tiempo de invulnerabilidad
+    dashCooldownMs: 1600,
+    dashCooldownMultiplier: 0.75,
+    healPerKill: 2,
+    maxHealth: 25,
   },
 
   /** Valores comunes a todos los enemigos. */
@@ -118,7 +157,7 @@ export const BALANCE = {
     firstWaveCount: 5,
     countIncreasePerWave: 3,
     spawnIntervalMs: 380, // tiempo entre apariciones dentro de una oleada
-    timeBetweenWavesMs: 1800,
+    upgradeDelayMs: 1300, // de superar la oleada a elegir mejora
     waveClearBonus: 50, // multiplicado por el número de oleada
     /** Enemigos especiales: 1 en firstWave y uno más cada wavesPerExtra oleadas. El resto son rápidos. */
     specials: {
@@ -140,6 +179,7 @@ export const BALANCE = {
     hitParticles: 7,
     deathParticles: 22,
     wallSparkParticles: 4,
+    dashTrailMs: 220, // duración de cada silueta de la estela
   },
 
   colors: {
